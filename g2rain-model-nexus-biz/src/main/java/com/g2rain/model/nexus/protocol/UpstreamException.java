@@ -105,7 +105,7 @@ public class UpstreamException extends RuntimeException {
                 }
                 case AnthropicServiceException e -> {
                     Map<?, ?> body = bodyOf(() -> e.body().convert(Map.class));
-                    String code = e.errorType().map(Object::toString).orElse(null);
+                    String code = e.type().map(Object::toString).orElse(null);
                     return new UpstreamException(e.statusCode(), code, messageOf(body, e), provider, ex);
                 }
                 case ApiException e -> {
