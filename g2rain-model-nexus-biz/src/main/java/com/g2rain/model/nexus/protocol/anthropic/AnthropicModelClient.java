@@ -72,10 +72,6 @@ public class AnthropicModelClient implements ModelClient {
             .model(Model.of(endpoint.modelName()))
             // 兼容网关：关闭 thinking
             .thinkingDisabled()
-            // 采样温度；null 不覆盖默认
-            .temperature(ModelProtocolSupport.toDouble(endpoint.options().temperature()))
-            // top_p；null 不覆盖默认
-            .topP(ModelProtocolSupport.toDouble(endpoint.options().topP()))
             // 最大输出 token（Anthropic 侧必填语义较强，由配置给出）
             .maxTokens(endpoint.options().maxTokens())
             // 请求超时

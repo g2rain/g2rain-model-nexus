@@ -6,6 +6,7 @@ import okhttp3.Request;
 import okhttp3.RequestBody;
 import okhttp3.Response;
 import okio.Buffer;
+import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import java.io.IOException;
@@ -45,7 +46,7 @@ public final class UpstreamTrace implements Interceptor {
     }
 
     @Override
-    public Response intercept(Chain chain) throws IOException {
+    public @NonNull Response intercept(Chain chain) throws IOException {
         Request request = chain.request();
         LAST_RESPONSE.remove();
         if (log.isDebugEnabled()) {
