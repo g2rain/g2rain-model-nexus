@@ -3,7 +3,6 @@ package com.g2rain.model.nexus.exception;
 import com.g2rain.common.exception.BusinessException;
 import com.g2rain.common.exception.SystemErrorCode;
 import com.g2rain.common.exception.protocol.OpenAiErrorBody;
-import com.g2rain.common.exception.protocol.OpenAiErrorType;
 import com.g2rain.common.model.Result;
 import com.g2rain.model.nexus.config.ModelNexusWebProperties;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
@@ -44,7 +43,7 @@ class OpenAiErrorRendererTest {
             new BusinessException(NexusErrorCode.MODEL_INACTIVE, "gpt"));
 
         assertEquals(422, lastStatus);
-        assertEquals(OpenAiErrorType.INVALID_REQUEST, body.error().type());
+        assertEquals(OpenAiErrorBody.Type.INVALID_REQUEST, body.error().type());
         assertEquals(NexusErrorCode.MODEL_INACTIVE.code(), body.error().code());
     }
 
@@ -55,7 +54,7 @@ class OpenAiErrorRendererTest {
             new BusinessException(SystemErrorCode.RESOURCE_NOT_FOUND, "model", "1"));
 
         assertEquals(404, lastStatus);
-        assertEquals(OpenAiErrorType.NOT_FOUND, body.error().type());
+        assertEquals(OpenAiErrorBody.Type.NOT_FOUND, body.error().type());
     }
 
     @Test
@@ -73,7 +72,7 @@ class OpenAiErrorRendererTest {
         OpenAiErrorBody body = render("/v1/chat/completions", rest(402, "insufficient_quota"));
 
         assertEquals(429, lastStatus);
-        assertEquals(OpenAiErrorType.INSUFFICIENT_QUOTA, body.error().type());
+        assertEquals(OpenAiErrorBody.Type.INSUFFICIENT_QUOTA, body.error().type());
     }
 
     @Test
