@@ -28,7 +28,7 @@ g2rain:
   springdoc:
     description: 模型网关接口文档
   model-nexus:
-    # Filter 协议错误分流；后续追加其它前缀只加 pattern
+    # 使用 OpenAI 兼容错误体的路径（Ant 风格）；未命中仍返回平台 Result
     protocol-error-path-patterns:
       - /v1/**
 

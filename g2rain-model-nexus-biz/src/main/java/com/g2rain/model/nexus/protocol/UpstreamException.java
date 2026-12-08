@@ -1,9 +1,12 @@
 package com.g2rain.model.nexus.protocol;
 
 import com.anthropic.errors.AnthropicServiceException;
+import com.g2rain.common.exception.BusinessException;
+import com.g2rain.common.exception.protocol.OpenAiErrorBody;
 import com.g2rain.common.json.JsonCodec;
 import com.g2rain.common.json.JsonCodecFactory;
 import com.g2rain.common.utils.Strings;
+import com.g2rain.model.nexus.enums.NexusErrorCode;
 import com.g2rain.model.nexus.protocol.openai.UpstreamTrace;
 import com.google.genai.errors.ApiException;
 import com.openai.errors.OpenAIInvalidDataException;
@@ -16,31 +19,27 @@ import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
- * 上游厂商返回的错误：保留原始 HTTP 状态码、厂商错误码与（脱敏后的）原文。
+ * 上游模型厂商返回的错误：按上游状态码与厂商错误码归入 nexus 错误码，厂商错误码另存，
+ * 由 OpenAI 错误渲染器透传给调用方。
+ *
+ * <p>例：OpenAI 返回 400、code=context_length_exceeded → {@code UPSTREAM_REJECTED}，
+ * {@link #getUpstreamCode()} 为 {@code context_length_exceeded}。</p>
  *
  * <p>由 {@link #of(Throwable, String)} 沿异常链识别 OpenAI / Anthropic / Gemini SDK、
  * RestClient（Rerank）、上游响应体不合规与超时异常；识别不了的仍按平台 {@code REMOTE_SERVICE_ERROR} 处理。</p>
  */
 @Getter
-public class UpstreamException extends RuntimeException {
+public class UpstreamException extends BusinessException {
 
     /**
-     * 超时统一返回的状态码与错误码。
+     * 额度不足的厂商码：OpenAI {@code insufficient_quota}、Anthropic {@code billing_error}。
      */
-    private static final int TIMEOUT_STATUS = 504;
-
-    private static final String TIMEOUT_CODE = "timeout";
-
-    /**
-     * 响应体不合规统一返回的状态码与错误码。
-     */
-    private static final int INVALID_STATUS = 502;
-
-    private static final String INVALID_CODE = "invalid_response";
+    private static final Set<String> QUOTA_CODES = Set.of("insufficient_quota", "billing_error");
 
     /**
      * 原文最大长度。
@@ -60,32 +59,27 @@ public class UpstreamException extends RuntimeException {
     private static final JsonCodec JSON = JsonCodecFactory.instance();
 
     /**
-     * 上游 HTTP 状态码。
-     */
-    private final int status;
-
-    /**
-     * 厂商错误码，如 {@code insufficient_quota}、{@code rate_limit_error}、{@code RESOURCE_EXHAUSTED}；可空。
-     */
-    private final @Nullable String code;
-
-    /**
-     * 模型供应商。
+     * 厂商；用于日志。
      */
     private final String provider;
 
     /**
-     * @param status   上游 HTTP 状态码
-     * @param code     厂商错误码；可空
-     * @param message  厂商原文（已脱敏、截断）
-     * @param provider 模型供应商
-     * @param cause    原始异常
+     * 厂商错误码；没有时为空。
      */
-    public UpstreamException(int status, @Nullable String code, String message, String provider, Throwable cause) {
-        super(message, cause);
-        this.status = status;
-        this.code = code;
+    private final @Nullable String upstreamCode;
+
+    /**
+     * @param errorCode    nexus 错误码
+     * @param provider     模型供应商
+     * @param upstreamCode 厂商错误码；可空
+     * @param message      厂商原文（已脱敏、截断）
+     * @param cause        原始异常
+     */
+    private UpstreamException(NexusErrorCode errorCode, String provider, @Nullable String upstreamCode,
+                              String message, Throwable cause) {
+        super(errorCode, cause, provider, message);
         this.provider = provider;
+        this.upstreamCode = upstreamCode;
     }
 
     /**
@@ -101,29 +95,30 @@ public class UpstreamException extends RuntimeException {
                 case OpenAIServiceException e -> {
                     Map<?, ?> body = bodyOf(() -> e.body().convert(Map.class));
                     String code = e.code().or(e::type).orElse(null);
-                    return new UpstreamException(e.statusCode(), code, messageOf(body, e), provider, ex);
+                    return recognized(e.statusCode(), code, messageOf(body, e), provider, ex);
                 }
                 case AnthropicServiceException e -> {
                     Map<?, ?> body = bodyOf(() -> e.body().convert(Map.class));
                     String code = e.type().map(Object::toString).orElse(null);
-                    return new UpstreamException(e.statusCode(), code, messageOf(body, e), provider, ex);
+                    return recognized(e.statusCode(), code, messageOf(body, e), provider, ex);
                 }
                 case ApiException e -> {
-                    return new UpstreamException(e.code(), e.status(), clean(e.message()), provider, ex);
+                    // Gemini：code() 是 HTTP 状态码，status() 是厂商状态串
+                    return recognized(e.code(), e.status(), clean(e.message()), provider, ex);
                 }
                 case RestClientResponseException e -> {
                     Map<?, ?> body = bodyOf(() -> JSON.str2map(e.getResponseBodyAsString()));
                     String code = Objects.toString(nested(body, "code"), null);
-                    return new UpstreamException(e.getStatusCode().value(), code, messageOf(body, e), provider, ex);
+                    return recognized(e.getStatusCode().value(), code, messageOf(body, e), provider, ex);
                 }
                 case OpenAIInvalidDataException e -> {
                     // 上游 200 但响应体不符合协议（如缺 choices）：附带原始响应便于排查
                     String raw = Objects.requireNonNullElse(UpstreamTrace.take(), "");
-                    return new UpstreamException(INVALID_STATUS, INVALID_CODE,
-                        clean(e.getMessage() + "；原始响应：" + raw), provider, ex);
+                    return new UpstreamException(NexusErrorCode.UPSTREAM_INVALID_RESPONSE, provider, null,
+                        clean(e.getMessage() + "；原始响应：" + raw), ex);
                 }
                 case SocketTimeoutException _, HttpTimeoutException _ -> {
-                    return new UpstreamException(TIMEOUT_STATUS, TIMEOUT_CODE, clean(t.getMessage()), provider, ex);
+                    return new UpstreamException(NexusErrorCode.UPSTREAM_TIMEOUT, provider, null, clean(t.getMessage()), ex);
                 }
                 default -> {
                     // 继续沿 cause 查找
@@ -131,6 +126,35 @@ public class UpstreamException extends RuntimeException {
             }
         }
         return null;
+    }
+
+    /**
+     * 按上游状态码与厂商错误码选择 nexus 错误码。
+     */
+    private static UpstreamException recognized(int status, @Nullable String upstreamCode, String message,
+                                                String provider, Throwable cause) {
+        return new UpstreamException(errorCodeOf(status, upstreamCode), provider, upstreamCode, message, cause);
+    }
+
+    /**
+     * @param status       上游 HTTP 状态码
+     * @param upstreamCode 厂商错误码；可空
+     * @return nexus 错误码
+     */
+    private static NexusErrorCode errorCodeOf(int status, @Nullable String upstreamCode) {
+        if (Objects.nonNull(upstreamCode) && QUOTA_CODES.contains(upstreamCode)) {
+            return NexusErrorCode.UPSTREAM_QUOTA;
+        }
+        return switch (OpenAiErrorBody.kindOf(status, null)) {
+            case QUOTA_EXCEEDED -> NexusErrorCode.UPSTREAM_QUOTA;
+            case UNAUTHENTICATED, PERMISSION_DENIED -> NexusErrorCode.UPSTREAM_AUTH;
+            case NOT_FOUND -> NexusErrorCode.UPSTREAM_NOT_FOUND;
+            case RATE_LIMITED -> NexusErrorCode.UPSTREAM_RATE_LIMITED;
+            case TIMEOUT -> NexusErrorCode.UPSTREAM_TIMEOUT;
+            case INVALID_ARGUMENT, CONFLICT, FAILED_PRECONDITION, PAYLOAD_TOO_LARGE, CANCELLED ->
+                NexusErrorCode.UPSTREAM_REJECTED;
+            case INTERNAL, UNIMPLEMENTED, UPSTREAM_FAILED, UNAVAILABLE -> NexusErrorCode.UPSTREAM_FAILED;
+        };
     }
 
     /**

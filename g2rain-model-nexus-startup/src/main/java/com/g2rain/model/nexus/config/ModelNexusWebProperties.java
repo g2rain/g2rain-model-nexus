@@ -17,7 +17,7 @@ import java.util.List;
 public class ModelNexusWebProperties {
 
     /**
-     * 使用 OpenAI 兼容错误体的路径 Ant 模式；未命中仍返回平台 {@code Result}。
+     * 使用 OpenAI 兼容错误体的路径（Ant 风格）；未命中仍返回平台 {@code Result}。
      */
     private List<String> protocolErrorPathPatterns = new ArrayList<>(List.of("/v1/**"));
 }

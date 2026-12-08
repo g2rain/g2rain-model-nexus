@@ -255,13 +255,13 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
     }
 
     /**
-     * 厂商调用失败：能识别上游状态码与错误码的原样透传，其余收敛为远程服务错误。
+     * 厂商调用失败：能识别的归入上游错误，其余收敛为远程服务错误。
      *
      * @param endpoint 本次接入端点
      * @param ex       调用异常
      * @return 待抛出的异常
      */
-    private static RuntimeException remoteFailure(ModelEndpoint endpoint, Exception ex) {
+    private static BusinessException remoteFailure(ModelEndpoint endpoint, Exception ex) {
         UpstreamException upstream = UpstreamException.of(ex, endpoint.provider());
         if (Objects.nonNull(upstream)) {
             return upstream;
