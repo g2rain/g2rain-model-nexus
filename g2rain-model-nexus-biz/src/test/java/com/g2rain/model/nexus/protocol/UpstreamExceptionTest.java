@@ -31,7 +31,8 @@ class UpstreamExceptionTest {
         assertKind(429, null, NexusErrorCode.UPSTREAM_RATE_LIMITED);
         assertKind(408, null, NexusErrorCode.UPSTREAM_TIMEOUT);
         assertKind(504, null, NexusErrorCode.UPSTREAM_TIMEOUT);
-        assertKind(400, "context_length_exceeded", NexusErrorCode.UPSTREAM_REJECTED);
+        assertKind(400, "context_length_exceeded", NexusErrorCode.UPSTREAM_CONTEXT_OVERFLOW);
+        assertKind(400, "invalid_request_error", NexusErrorCode.UPSTREAM_REJECTED);
         assertKind(500, null, NexusErrorCode.UPSTREAM_FAILED);
         assertKind(503, null, NexusErrorCode.UPSTREAM_FAILED);
     }
@@ -42,7 +43,7 @@ class UpstreamExceptionTest {
         UpstreamException upstream = rest(400, "context_length_exceeded");
 
         assertEquals("context_length_exceeded", upstream.getUpstreamCode());
-        assertEquals(NexusErrorCode.UPSTREAM_REJECTED.code(), upstream.getErrorCode());
+        assertEquals(NexusErrorCode.UPSTREAM_CONTEXT_OVERFLOW.code(), upstream.getErrorCode());
     }
 
     @Test

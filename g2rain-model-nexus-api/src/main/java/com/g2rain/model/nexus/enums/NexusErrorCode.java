@@ -49,6 +49,9 @@ public enum NexusErrorCode implements ErrorCode {
     @Schema(description = "模型服务拒绝了请求")
     UPSTREAM_REJECTED("model_nexus.40011", ErrorKind.INVALID_ARGUMENT, "模型服务 {0:provider} 拒绝了请求：{1:message}"),
 
+    @Schema(description = "输入超过模型上下文长度")
+    UPSTREAM_CONTEXT_OVERFLOW("model_nexus.40012", ErrorKind.INVALID_ARGUMENT, "模型服务 {0:provider} 拒绝了请求：输入超过了模型的上下文长度。{1:message}"),
+
     @Schema(description = "模型服务认证失败")
     UPSTREAM_AUTH("model_nexus.40101", ErrorKind.UNAUTHENTICATED, "模型服务 {0:provider} 认证失败，请检查模型配置中的访问密钥：{1:message}"),
 

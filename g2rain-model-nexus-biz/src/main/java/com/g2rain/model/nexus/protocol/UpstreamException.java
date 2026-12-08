@@ -27,7 +27,7 @@ import java.util.regex.Pattern;
  * 上游模型厂商返回的错误：按上游状态码与厂商错误码归入 nexus 错误码，厂商错误码另存，
  * 由 OpenAI 错误渲染器透传给调用方。
  *
- * <p>例：OpenAI 返回 400、code=context_length_exceeded → {@code UPSTREAM_REJECTED}，
+ * <p>例：OpenAI 返回 400、code=context_length_exceeded → {@code UPSTREAM_CONTEXT_OVERFLOW}，
  * {@link #getUpstreamCode()} 为 {@code context_length_exceeded}。</p>
  *
  * <p>由 {@link #of(Throwable, String)} 沿异常链识别 OpenAI / Anthropic / Gemini SDK、
@@ -40,6 +40,11 @@ public class UpstreamException extends BusinessException {
      * 额度不足的厂商码：OpenAI {@code insufficient_quota}、Anthropic {@code billing_error}。
      */
     private static final Set<String> QUOTA_CODES = Set.of("insufficient_quota", "billing_error");
+
+    /**
+     * 上下文过长的厂商码：OpenAI {@code context_length_exceeded}。
+     */
+    private static final Set<String> CONTEXT_CODES = Set.of("context_length_exceeded");
 
     /**
      * 原文最大长度。
@@ -144,6 +149,9 @@ public class UpstreamException extends BusinessException {
     private static NexusErrorCode errorCodeOf(int status, @Nullable String upstreamCode) {
         if (Objects.nonNull(upstreamCode) && QUOTA_CODES.contains(upstreamCode)) {
             return NexusErrorCode.UPSTREAM_QUOTA;
+        }
+        if (Objects.nonNull(upstreamCode) && CONTEXT_CODES.contains(upstreamCode)) {
+            return NexusErrorCode.UPSTREAM_CONTEXT_OVERFLOW;
         }
         return switch (OpenAiErrorBody.kindOf(status, null)) {
             case QUOTA_EXCEEDED -> NexusErrorCode.UPSTREAM_QUOTA;
