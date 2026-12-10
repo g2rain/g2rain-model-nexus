@@ -20,7 +20,6 @@ import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.tool.ToolCallback;
-import tools.jackson.databind.JsonNode;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -235,15 +234,12 @@ public final class OpenAiChatClientConverter {
     private static Object parseSchema(String inputSchema) {
         // 未提供 schema：用空 object schema，避免 parameters 为 null
         if (Strings.isBlank(inputSchema)) {
-            return JSON.str2obj(
-                SupportConstants.EMPTY_OBJ_SCHEMA,
-                JsonNode.class
-            );
+            return JSON.parse(SupportConstants.EMPTY_OBJ_SCHEMA);
         }
 
         try {
-            // 正常路径：解析为 JsonNode，后续序列化进 OpenAI 请求
-            return JSON.str2obj(inputSchema, JsonNode.class);
+            // 空白已提前返回；parse 得到非空树
+            return JSON.parse(inputSchema);
         } catch (RuntimeException ex) {
             log.error("failed to parse schema", ex);
             // 非法 JSON：原样回传字符串，不因单条 schema 坏掉整次转换

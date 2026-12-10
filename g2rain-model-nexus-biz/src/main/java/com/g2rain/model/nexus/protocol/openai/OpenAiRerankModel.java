@@ -11,6 +11,8 @@ import com.g2rain.model.nexus.protocol.RerankModel;
 import com.g2rain.model.nexus.support.OpenAiRerankConverter;
 import org.springframework.web.client.RestClient;
 
+import java.util.Objects;
+
 /**
  * OpenAI 兼容网关的 Rerank 客户端：仅负责 HTTP 调用，编解码与 VO 转换见
  * {@link OpenAiRerankConverter}。
@@ -58,6 +60,10 @@ public class OpenAiRerankModel implements RerankModel {
 
         try {
             OpenAiRerankWireResponse wire = JSON.str2obj(raw, OpenAiRerankWireResponse.class);
+            if (Objects.isNull(wire)) {
+                // 响应体为空或字面量 null：按上游返回异常处理
+                throw new BusinessException(SystemErrorCode.REMOTE_SERVICE_ERROR, "openai-rerank", "empty response");
+            }
             return OpenAiRerankConverter.fromWireResponse(wire);
         } catch (BusinessException ex) {
             throw ex;
