@@ -10,8 +10,8 @@ import com.g2rain.model.nexus.vo.RerankResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.service.annotation.PostExchange;
 
 /**
  * OpenAI 兼容 HTTP API 契约。
@@ -37,7 +37,7 @@ public interface OpenAiCompatibleApi {
      * @param request OpenAI 风格 chat.completions 请求体
      * @return OpenAI 风格 chat.completion 响应
      */
-    @PostMapping("/chat/completions")
+    @PostExchange("/chat/completions")
     @Operation(summary = "Chat Completions", description = "根据 model 路由厂商对话模型")
     ChatCompletionResponse chatCompletions(@RequestBody @Validated ChatCompletionRequest request);
 
@@ -47,7 +47,7 @@ public interface OpenAiCompatibleApi {
      * @param request OpenAI 风格 embeddings 请求体
      * @return OpenAI 风格 embeddings 响应
      */
-    @PostMapping("/embeddings")
+    @PostExchange("/embeddings")
     @Operation(summary = "Embeddings", description = "根据 model 路由厂商 embedding 模型")
     EmbeddingsResponse embeddings(@RequestBody @Validated EmbeddingsRequest request);
 
@@ -57,7 +57,7 @@ public interface OpenAiCompatibleApi {
      * @param request OpenAI 兼容风格 rerank 请求体
      * @return OpenAI 兼容风格 rerank 响应
      */
-    @PostMapping("/rerank")
+    @PostExchange("/rerank")
     @Operation(summary = "Rerank", description = "根据 model 路由厂商 rerank 模型")
     RerankResponse rerank(@RequestBody @Validated RerankRequest request);
 }
