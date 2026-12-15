@@ -2,27 +2,40 @@ package com.g2rain.model.nexus.protocol.anthropic;
 
 
 import com.anthropic.client.AnthropicClient;
+import com.anthropic.client.AnthropicClientAsync;
 import com.anthropic.models.messages.Model;
 import com.g2rain.common.exception.BusinessException;
+import com.g2rain.common.utils.Collections;
+import com.g2rain.model.nexus.dto.ChatCompletionRequest;
 import com.g2rain.model.nexus.enums.ModelProtocol;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
+import com.g2rain.model.nexus.protocol.ClientHandle;
 import com.g2rain.model.nexus.protocol.ModelClient;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
 import com.g2rain.model.nexus.protocol.ModelProtocolSupport;
 import com.g2rain.model.nexus.protocol.RerankModel;
+import com.g2rain.model.nexus.support.OpenAiChatServerConverter;
 import io.micrometer.observation.ObservationRegistry;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.anthropic.AnthropicChatModel;
 import org.springframework.ai.anthropic.AnthropicChatOptions;
 import org.springframework.ai.anthropic.AnthropicSetup;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.embedding.EmbeddingModel;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Component;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 
 /**
  * Anthropic Messages 协议客户端（{@link ModelProtocol#ANTHROPIC}）。
  * <p>
- * 将接入明细中的 baseUrl / apiKey / modelName / 采样参数映射为
- * {@link AnthropicChatOptions}，经 {@link AnthropicSetup} 创建同步
+ * 将接入明细中的 baseUrl / apiKey / modelName 映射为
+ * {@link AnthropicChatOptions}，经 {@link AnthropicSetup} 创建同步与异步
  * {@link AnthropicClient}，再组装 Spring AI {@link AnthropicChatModel}。
  * <p>
  * 当前未接入 Embedding / Rerank；调用对应 create 方法会抛出业务异常。
@@ -30,6 +43,7 @@ import org.springframework.stereotype.Component;
  * @author alpha
  * @since 2026/8/1
  */
+@Slf4j
 @Component
 public class AnthropicModelClient implements ModelClient {
 
@@ -51,58 +65,87 @@ public class AnthropicModelClient implements ModelClient {
     /**
      * 基于接入明细创建对话模型客户端。
      * <p>
-     * 将 baseUrl / apiKey / 采样参数映射为 {@link AnthropicChatOptions}；
-     * model 字段通过 Anthropic SDK {@link Model#of(String)} 包装配置中的模型名，
-     * 再经 {@link AnthropicSetup} 创建同步客户端并组装 {@link AnthropicChatModel}。
-     * 本协议无 OpenAI 风格 {@code extraBody}；关 thinking 应使用 Options 自带的 thinking API。
+     * 显式创建同步与异步客户端都传给 builder（传入异步后流式才走异步客户端）；
+     * {@code release} 关闭两者。
      * </p>
      *
-     * @param endpoint 已启用的模型接入端点（含调用参数）
-     * @return 可执行 {@code call(Prompt)} 的 Spring AI ChatModel
+     * @param endpoint 已启用的模型接入端点
+     * @param timeout  SDK callTimeout；流式为 {@link Duration#ZERO}
+     * @return 模型句柄（含释放逻辑）
      */
     @Override
-    public ChatModel createChatModel(ModelEndpoint endpoint) {
-        // ---------- 1. 接入配置 -> AnthropicChatOptions ----------
+    public ClientHandle<ChatModel> createChatModel(ModelEndpoint endpoint, Duration timeout) {
         AnthropicChatOptions options = AnthropicChatOptions.builder()
-            // Anthropic API 或兼容代理的根地址
             .baseUrl(ModelProtocolSupport.normalizeBaseUrl(endpoint.baseUrl()))
-            // x-api-key
             .apiKey(endpoint.apiKey())
-            // Anthropic SDK 要求 Model 类型，用 of(String) 包装配置中的模型名
             .model(Model.of(endpoint.modelName()))
-            // 兼容网关：关闭 thinking
-            .thinkingDisabled()
-            // 最大输出 token（Anthropic 侧必填语义较强，由配置给出）
-            .maxTokens(endpoint.options().maxTokens())
-            // 请求超时
-            .timeout(ModelProtocolSupport.resolveTimeout(endpoint.options().timeoutMs()))
+            .timeout(timeout)
             .build();
 
-        // ---------- 2. 创建 Anthropic 同步 HTTP 客户端 ----------
         AnthropicClient client = AnthropicSetup.setupSyncClient(
-            // 基址
             options.getBaseUrl(),
-            // API Key
             options.getApiKey(),
-            // 超时
             options.getTimeout(),
-            // 重试次数
             options.getMaxRetries(),
-            // 代理
             options.getProxy(),
-            // 自定义头
             options.getCustomHeaders(),
-            // 不做观测
             ObservationRegistry.NOOP,
-            // 无额外定制
+            null
+        );
+        AnthropicClientAsync clientAsync = AnthropicSetup.setupAsyncClient(
+            options.getBaseUrl(),
+            options.getApiKey(),
+            options.getTimeout(),
+            options.getMaxRetries(),
+            options.getProxy(),
+            options.getCustomHeaders(),
+            ObservationRegistry.NOOP,
             null
         );
 
-        // ---------- 3. 包装为 Spring AI AnthropicChatModel ----------
-        return AnthropicChatModel.builder()
+        ChatModel chatModel = AnthropicChatModel.builder()
             .anthropicClient(client)
+            .anthropicClientAsync(clientAsync)
             .options(options)
             .build();
+
+        return new ClientHandle<>(chatModel, () -> {
+            client.close();
+            clientAsync.close();
+        });
+    }
+
+    /**
+     * 组装本次 Anthropic 对话 options：stop、max_tokens、tools；
+     * temperature / top_p（API 已拒）与 extensions 丢弃并告警。
+     *
+     * @param endpoint 已启用的模型接入端点
+     * @param request  本次 Chat Completions 请求
+     * @return ChatOptions
+     */
+    @Override
+    public ChatOptions chatOptions(ModelEndpoint endpoint, ChatCompletionRequest request) {
+        AnthropicChatOptions.Builder builder = AnthropicChatOptions.builder();
+        // Anthropic API 2026-10-21 起拒绝采样参数，Spring AI 已 @Deprecated
+        if (Objects.nonNull(request.getTemperature()) || Objects.nonNull(request.getTopP())) {
+            log.warn("上游协议 {} 不支持 temperature/top_p，已丢弃", protocol().name());
+        }
+        if (Collections.isNotEmpty(request.getStop())) {
+            builder.stopSequences(request.getStop());
+        }
+        Integer maxTokens = ModelProtocolSupport.resolveMaxTokens(request, endpoint);
+        if (Objects.nonNull(maxTokens)) {
+            builder.maxTokens(maxTokens);
+        }
+        Map<String, Object> extensions = ModelProtocolSupport.mergeExtensions(request, endpoint);
+        if (Collections.isNotEmpty(extensions)) {
+            log.warn("上游协议 {} 不支持 extensions，已丢弃键: {}", protocol().name(), extensions.keySet());
+        }
+        List<ToolCallback> toolCallbacks = OpenAiChatServerConverter.toToolCallbacks(request.getTools());
+        if (Collections.isNotEmpty(toolCallbacks)) {
+            builder.toolCallbacks(toolCallbacks);
+        }
+        return builder.build();
     }
 
     /**
@@ -113,13 +156,12 @@ public class AnthropicModelClient implements ModelClient {
      * </p>
      *
      * @param endpoint 已启用的模型接入端点
+     * @param timeout  请求超时（本实现未使用）
      * @return 不会正常返回；始终抛业务异常
      * @throws BusinessException 协议不支持 Embedding
      */
     @Override
-    public EmbeddingModel createEmbeddingModel(ModelEndpoint endpoint) {
-        // 本协议未接入 Embedding：抛业务异常，由网关返回明确错误给调用方
-        // 第二个参数填入协议名，便于错误文案展示
+    public ClientHandle<EmbeddingModel> createEmbeddingModel(ModelEndpoint endpoint, Duration timeout) {
         throw new BusinessException(
             NexusErrorCode.EMBEDDING_UNSUPPORTED,
             protocol().name()
@@ -134,11 +176,12 @@ public class AnthropicModelClient implements ModelClient {
      * </p>
      *
      * @param endpoint 已启用的模型接入端点
+     * @param timeout  请求超时（本实现未使用）
      * @return 不会正常返回；始终抛业务异常
      * @throws BusinessException 协议不支持 Rerank
      */
     @Override
-    public RerankModel createRerankModel(ModelEndpoint endpoint) {
+    public ClientHandle<RerankModel> createRerankModel(ModelEndpoint endpoint, Duration timeout) {
         throw new BusinessException(
             NexusErrorCode.RERANK_UNSUPPORTED,
             protocol().name()

@@ -2,6 +2,8 @@ package com.g2rain.model.nexus.protocol;
 
 
 import com.g2rain.common.utils.Strings;
+import com.g2rain.model.nexus.dto.ChatCompletionRequest;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -10,12 +12,14 @@ import org.springframework.web.client.RestClient;
 import java.math.BigDecimal;
 import java.net.http.HttpClient;
 import java.time.Duration;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Objects;
 
 /**
  * 各协议客户端创建 Spring AI 模型时的公共参数处理。
  * <p>
- * 统一处理超时兜底、baseUrl 规范化、BigDecimal 转 Double 等，
+ * 统一处理 baseUrl 规范化、BigDecimal 转 Double 等，
  * 避免 OpenAI / Anthropic / Gemini 实现各自重复一套逻辑。
  * <p>
  * 供 {@code protocol.openai / anthropic / gemini} 等子包共用，禁止实例化。
@@ -30,40 +34,6 @@ public final class ModelProtocolSupport {
      */
     private ModelProtocolSupport() {
 
-    }
-
-    /**
-     * 将配置表中的超时毫秒转为 {@link Duration}；非法值回落 60 秒。
-     *
-     * @param timeoutMs 配置毫秒；null 或 &lt;=0 视为无效
-     * @return 非 null 的超时 Duration
-     */
-    public static Duration resolveTimeout(Integer timeoutMs) {
-        // 未配置、或配置了非正数：视为无效，走默认 60 秒
-        if (Objects.isNull(timeoutMs) || timeoutMs <= 0) {
-            return Duration.ofSeconds(60);
-        }
-
-        // 合法毫秒值：转为 Duration 交给 OpenAI / Anthropic 等 SDK
-        return Duration.ofMillis(timeoutMs);
-    }
-
-    /**
-     * 将配置表中的超时毫秒归一为 Integer 毫秒；非法值回落 60000。
-     * <p>
-     * 供 Gemini {@code HttpOptions} 等需要整型毫秒的 SDK 使用。
-     *
-     * @param timeoutMs 配置毫秒；null 或 &lt;=0 视为无效
-     * @return 超时毫秒
-     */
-    public static Integer resolveTimeoutMs(Integer timeoutMs) {
-        // 与 resolveTimeout 同一套兜底语义，只是返回类型是毫秒 Integer（Gemini HttpOptions 用）
-        if (Objects.isNull(timeoutMs) || timeoutMs <= 0) {
-            return 60_000;
-        }
-
-        // 原样返回配置值
-        return timeoutMs;
     }
 
     /**
@@ -92,7 +62,7 @@ public final class ModelProtocolSupport {
      * @param value 配置表中的 temperature / topP 等
      * @return Double 或 null
      */
-    public static Double toDouble(BigDecimal value) {
+    public static @Nullable Double toDouble(@Nullable BigDecimal value) {
         // 库表用 BigDecimal 存小数；Spring AI options 要 Double
         // null 表示「不设置该采样参数」，由模型/SDK 默认值生效
         if (Objects.isNull(value)) {
@@ -104,6 +74,47 @@ public final class ModelProtocolSupport {
     }
 
     /**
+     * 解析本次 {@code max_tokens}：请求 {@code maxTokens} → {@code maxCompletionTokens} → 端点默认 → 不设置。
+     *
+     * @param request  本次请求
+     * @param endpoint 接入端点
+     * @return 最终 token 上限；都没有则为 null
+     */
+    public static @Nullable Integer resolveMaxTokens(ChatCompletionRequest request, ModelEndpoint endpoint) {
+        if (Objects.nonNull(request.getMaxTokens())) {
+            return request.getMaxTokens();
+        }
+        if (Objects.nonNull(request.getMaxCompletionTokens())) {
+            return request.getMaxCompletionTokens();
+        }
+        return endpoint.maxTokens();
+    }
+
+    /**
+     * 合并请求 {@code extensions} 与端点 {@code extraBody}：以请求为准，端点只补请求没有的顶层 key。
+     *
+     * @param request  本次请求
+     * @param endpoint 接入端点
+     * @return 合并后的 map（可能为空，不为 null）
+     */
+    public static Map<String, Object> mergeExtensions(ChatCompletionRequest request, ModelEndpoint endpoint) {
+        Map<String, Object> merged = new LinkedHashMap<>();
+        Map<String, Object> extensions = request.getExtensions();
+        if (Objects.nonNull(extensions)) {
+            merged.putAll(extensions);
+        }
+        Map<String, Object> extraBody = endpoint.extraBody();
+        if (Objects.nonNull(extraBody)) {
+            for (Map.Entry<String, Object> entry : extraBody.entrySet()) {
+                if (!merged.containsKey(entry.getKey())) {
+                    merged.put(entry.getKey(), entry.getValue());
+                }
+            }
+        }
+        return merged;
+    }
+
+    /**
      * 创建带 Bearer 鉴权的同步 {@link RestClient}（供无官方 SDK 的协议能力使用，如 Rerank）。
      *
      * @param baseUrl 已规范化的服务根地址
@@ -112,10 +123,9 @@ public final class ModelProtocolSupport {
      * @return RestClient
      */
     public static RestClient createBearerRestClient(String baseUrl, String apiKey, Duration timeout) {
-        Duration resolved = Objects.requireNonNullElse(timeout, Duration.ofSeconds(60));
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(resolved).build();
+        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(timeout).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(resolved);
+        requestFactory.setReadTimeout(timeout);
         RestClient.Builder builder = RestClient.builder().baseUrl(baseUrl).requestFactory(requestFactory)
             .defaultHeader(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE);
         if (Strings.isNotBlank(apiKey)) {

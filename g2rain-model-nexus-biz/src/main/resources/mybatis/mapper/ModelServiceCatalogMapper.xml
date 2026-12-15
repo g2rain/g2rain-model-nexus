@@ -19,6 +19,13 @@
         <result column="base_url" property="baseUrl" jdbcType="VARCHAR"/>
         <result column="api_key" property="apiKey" jdbcType="VARCHAR"/>
         <result column="status" property="status" jdbcType="VARCHAR"/>
+        <result column="vision" property="vision" jdbcType="TINYINT"/>
+        <result column="video" property="video" jdbcType="TINYINT"/>
+        <result column="tool_calling" property="toolCalling" jdbcType="TINYINT"/>
+        <result column="reasoning" property="reasoning" jdbcType="TINYINT"/>
+        <result column="context_window" property="contextWindow" jdbcType="INTEGER"/>
+        <result column="max_tokens" property="maxTokens" jdbcType="INTEGER"/>
+        <result column="extra_body" property="extraBody" jdbcType="LONGVARCHAR"/>
         <result column="description" property="description" jdbcType="VARCHAR"/>
         <!-- deleteFlag字段（如果存在） -->
         <result column="delete_flag" property="deleteFlag" jdbcType="TINYINT"/>
@@ -100,7 +107,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, description,
+        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, vision, video, tool_calling, reasoning, context_window, max_tokens, extra_body, description,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -111,7 +118,7 @@
         <!-- 基础字段值 -->
         #{createTime, jdbcType=TIMESTAMP}, #{updateTime, jdbcType=TIMESTAMP},
         <!-- 业务字段值 -->
-        #{modelName, jdbcType=VARCHAR}, #{modelType, jdbcType=VARCHAR}, #{resourceType, jdbcType=VARCHAR}, #{provider, jdbcType=VARCHAR}, #{protocol, jdbcType=VARCHAR}, #{baseUrl, jdbcType=VARCHAR}, #{apiKey, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR},
+        #{modelName, jdbcType=VARCHAR}, #{modelType, jdbcType=VARCHAR}, #{resourceType, jdbcType=VARCHAR}, #{provider, jdbcType=VARCHAR}, #{protocol, jdbcType=VARCHAR}, #{baseUrl, jdbcType=VARCHAR}, #{apiKey, jdbcType=VARCHAR}, #{status, jdbcType=VARCHAR}, #{vision, jdbcType=TINYINT}, #{video, jdbcType=TINYINT}, #{toolCalling, jdbcType=TINYINT}, #{reasoning, jdbcType=TINYINT}, #{contextWindow, jdbcType=INTEGER}, #{maxTokens, jdbcType=INTEGER}, #{extraBody, jdbcType=LONGVARCHAR}, #{description, jdbcType=VARCHAR},
         <!-- deleteFlag字段值（如果存在，设置默认值为0） -->
         0,
         <!-- version字段值（如果存在，设置默认值为0） -->
@@ -152,6 +159,27 @@
             <if test="status != null">
                 status = #{status, jdbcType=VARCHAR},
             </if>
+            <if test="vision != null or status == null">
+                vision = #{vision, jdbcType=TINYINT},
+            </if>
+            <if test="video != null or status == null">
+                video = #{video, jdbcType=TINYINT},
+            </if>
+            <if test="toolCalling != null or status == null">
+                tool_calling = #{toolCalling, jdbcType=TINYINT},
+            </if>
+            <if test="reasoning != null or status == null">
+                reasoning = #{reasoning, jdbcType=TINYINT},
+            </if>
+            <if test="contextWindow != null">
+                context_window = #{contextWindow, jdbcType=INTEGER},
+            </if>
+            <if test="maxTokens != null">
+                max_tokens = #{maxTokens, jdbcType=INTEGER},
+            </if>
+            <if test="extraBody != null">
+                extra_body = #{extraBody, jdbcType=LONGVARCHAR},
+            </if>
             <if test="description != null">
                 description = #{description, jdbcType=VARCHAR},
             </if>
@@ -169,7 +197,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, description,
+        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, vision, video, tool_calling, reasoning, context_window, max_tokens, extra_body, description,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -188,7 +216,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, description,
+        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, vision, video, tool_calling, reasoning, context_window, max_tokens, extra_body, description,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -277,7 +305,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, description,
+        model_name, model_type, resource_type, provider, protocol, base_url, api_key, status, vision, video, tool_calling, reasoning, context_window, max_tokens, extra_body, description,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -290,7 +318,7 @@
             <!-- 基础字段值 -->
             #{item.createTime, jdbcType=TIMESTAMP}, #{item.updateTime, jdbcType=TIMESTAMP},
             <!-- 业务字段值 -->
-            #{item.modelName, jdbcType=VARCHAR}, #{item.modelType, jdbcType=VARCHAR}, #{item.resourceType, jdbcType=VARCHAR}, #{item.provider, jdbcType=VARCHAR}, #{item.protocol, jdbcType=VARCHAR}, #{item.baseUrl, jdbcType=VARCHAR}, #{item.apiKey, jdbcType=VARCHAR}, #{item.status, jdbcType=VARCHAR}, #{item.description, jdbcType=VARCHAR},
+            #{item.modelName, jdbcType=VARCHAR}, #{item.modelType, jdbcType=VARCHAR}, #{item.resourceType, jdbcType=VARCHAR}, #{item.provider, jdbcType=VARCHAR}, #{item.protocol, jdbcType=VARCHAR}, #{item.baseUrl, jdbcType=VARCHAR}, #{item.apiKey, jdbcType=VARCHAR}, #{item.status, jdbcType=VARCHAR}, #{item.vision, jdbcType=TINYINT}, #{item.video, jdbcType=TINYINT}, #{item.toolCalling, jdbcType=TINYINT}, #{item.reasoning, jdbcType=TINYINT}, #{item.contextWindow, jdbcType=INTEGER}, #{item.maxTokens, jdbcType=INTEGER}, #{item.extraBody, jdbcType=LONGVARCHAR}, #{item.description, jdbcType=VARCHAR},
             <!-- deleteFlag字段值（如果存在，设置默认值为0） -->
             0,
             <!-- version字段值（如果存在，设置默认值为0） -->
@@ -337,6 +365,27 @@
             <if test="status != null">
                 status = #{status, jdbcType=VARCHAR},
             </if>
+            <if test="vision != null or status == null">
+                vision = #{vision, jdbcType=TINYINT},
+            </if>
+            <if test="video != null or status == null">
+                video = #{video, jdbcType=TINYINT},
+            </if>
+            <if test="toolCalling != null or status == null">
+                tool_calling = #{toolCalling, jdbcType=TINYINT},
+            </if>
+            <if test="reasoning != null or status == null">
+                reasoning = #{reasoning, jdbcType=TINYINT},
+            </if>
+            <if test="contextWindow != null">
+                context_window = #{contextWindow, jdbcType=INTEGER},
+            </if>
+            <if test="maxTokens != null">
+                max_tokens = #{maxTokens, jdbcType=INTEGER},
+            </if>
+            <if test="extraBody != null">
+                extra_body = #{extraBody, jdbcType=LONGVARCHAR},
+            </if>
             <if test="description != null">
                 description = #{description, jdbcType=VARCHAR},
             </if>
@@ -367,5 +416,15 @@
     <select id="selectList" parameterType="com.g2rain.model.nexus.dto.ModelServiceCatalogSelectDto" resultMap="BaseResultMap">
         <include refid="selectListBody"/>
     </select>
+
+    <!-- 可调默认：无条件写入（null 写 NULL），仅保存更新路径调用 -->
+    <update id="updateTunable" parameterType="com.g2rain.model.nexus.dao.po.ModelServiceCatalogPo">
+        UPDATE model_service_catalog
+        SET max_tokens = #{maxTokens, jdbcType=INTEGER},
+            context_window = #{contextWindow, jdbcType=INTEGER},
+            extra_body = #{extraBody, jdbcType=LONGVARCHAR}
+        WHERE id = #{id, jdbcType=BIGINT}
+          AND (delete_flag = 0 OR delete_flag IS NULL)
+    </update>
 
 </mapper>

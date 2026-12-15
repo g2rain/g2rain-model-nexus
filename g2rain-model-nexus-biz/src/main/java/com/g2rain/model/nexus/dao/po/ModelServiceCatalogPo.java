@@ -61,6 +61,41 @@ public class ModelServiceCatalogPo extends BasePo {
     private String status;
 
     /**
+     * 支持图片输入[0:否,1:是]，LLM 必填
+     */
+    private Boolean vision;
+
+    /**
+     * 支持视频输入[0:否,1:是]，LLM 必填
+     */
+    private Boolean video;
+
+    /**
+     * 支持函数调用[0:否,1:是]，LLM 必填
+     */
+    private Boolean toolCalling;
+
+    /**
+     * 推理模型[0:否,1:是]，LLM 必填
+     */
+    private Boolean reasoning;
+
+    /**
+     * 上下文窗口 token 数
+     */
+    private Integer contextWindow;
+
+    /**
+     * 最大输出 token 数
+     */
+    private Integer maxTokens;
+
+    /**
+     * 附加请求参数（JSON 对象文本）
+     */
+    private String extraBody;
+
+    /**
      * 说明
      */
     private String description;

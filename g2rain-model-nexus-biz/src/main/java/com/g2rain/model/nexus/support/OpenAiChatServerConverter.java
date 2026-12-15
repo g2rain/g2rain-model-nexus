@@ -11,8 +11,10 @@ import com.g2rain.model.nexus.schema.ChatCompletionChoice;
 import com.g2rain.model.nexus.schema.ChatCompletionUsage;
 import com.g2rain.model.nexus.schema.ChatMessage;
 import com.g2rain.model.nexus.schema.ChatTool;
+import com.g2rain.model.nexus.schema.ChatToolCall;
 import com.g2rain.model.nexus.schema.ChatToolFunction;
 import com.g2rain.model.nexus.vo.ChatCompletionResponse;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -27,6 +29,7 @@ import org.springframework.ai.tool.ToolCallback;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -121,6 +124,103 @@ public final class OpenAiChatServerConverter {
     }
 
     /**
+     * 流式结束标记（SSE {@code data: [DONE]}）。
+     *
+     * @return {@code [DONE]}
+     */
+    public static String sseDone() {
+        return SupportConstants.SSE_DONE;
+    }
+
+    /**
+     * 是否请求把 usage 块发给客户端（{@code stream_options.include_usage}）。
+     *
+     * @param streamOptions 请求中的 stream_options；可空
+     * @return {@code true} 时转发末块 usage
+     */
+    public static boolean includeUsage(@Nullable Map<String, Object> streamOptions) {
+        if (Objects.isNull(streamOptions)) {
+            return false;
+        }
+        Object value = streamOptions.get(SupportConstants.STREAM_OPTION_INCLUDE_USAGE);
+        return Boolean.TRUE.equals(value);
+    }
+
+    /**
+     * 是否为仅含 usage、无正文的末块（OpenAI {@code include_usage} 形态）。
+     *
+     * @param response Spring AI 流式块
+     * @return 无 Generation 且 usage token 非全零时为 {@code true}
+     */
+    public static boolean usageOnlyChunk(ChatResponse response) {
+        if (Objects.nonNull(response.getResult())) {
+            return false;
+        }
+        Usage usage = response.getMetadata().getUsage();
+        return positive(usage.getPromptTokens())
+            || positive(usage.getCompletionTokens())
+            || positive(usage.getTotalTokens());
+    }
+
+    /**
+     * 将 Spring AI 流式 {@link ChatResponse} 转为 OpenAI {@code chat.completion.chunk}。
+     * <p>
+     * 第一块写 {@code delta.role = assistant}；文本进 {@code delta.content}；
+     * 工具调用进 {@code delta.tool_calls}（带 {@code index}）；有 {@code finish_reason} 才写。
+     * 无 Generation 且带非零 usage 时写空 {@code choices} + {@code usage}（末块）。
+     *
+     * @param response Spring AI 流式块
+     * @param model    请求侧模型名，作为 metadata.model 缺失时的回退
+     * @param first    是否为本轮发给客户端的第一块
+     * @return OpenAI 兼容 chunk VO
+     */
+    public static ChatCompletionResponse toChunk(ChatResponse response, String model, boolean first) {
+        ChatResponseMetadata metadata = response.getMetadata();
+        ChatCompletionResponse vo = new ChatCompletionResponse();
+        vo.setId(resolveId(metadata));
+        vo.setObject(SupportConstants.OBJECT_CHAT_COMPLETION_CHUNK);
+        vo.setCreated(resolveCreated(metadata));
+        vo.setModel(resolveModel(metadata, model));
+
+        // 末块：空 choices + usage（由调用方按 include_usage 决定是否下发）
+        if (usageOnlyChunk(response)) {
+            vo.setChoices(List.of());
+            vo.setUsage(toUsageVo(metadata.getUsage()));
+            return vo;
+        }
+
+        ChatMessage delta = new ChatMessage();
+        if (first) {
+            delta.setRole(MessageRole.ASSISTANT);
+        }
+        Generation generation = response.getResult();
+        if (Objects.nonNull(generation)) {
+            AssistantMessage output = generation.getOutput();
+            String text = output.getText();
+            if (Strings.isNotBlank(text)) {
+                delta.setContent(text);
+            }
+            if (output.hasToolCalls()) {
+                var calls = OpenAiChatConvertSupport.fromAssistantToolCalls(output.getToolCalls());
+                for (int i = 0, n = calls.size(); i < n; i++) {
+                    calls.get(i).setIndex(i);
+                }
+                delta.setToolCalls(calls);
+            }
+        }
+
+        ChatCompletionChoice choice = new ChatCompletionChoice();
+        choice.setIndex(0);
+        choice.setDelta(delta);
+        String finishReason = resolveChunkFinishReason(generation);
+        if (Strings.isNotBlank(finishReason)) {
+            choice.setFinishReason(finishReason);
+        }
+        vo.setChoices(List.of(choice));
+        return vo;
+    }
+
+    /**
      * 将 Spring AI {@link ChatResponse} 转为 OpenAI {@code chat.completion} 响应 VO。
      * <p>
      * 外壳字段（id / created / model / finish_reason）优先取 metadata，缺失再本地兜底；
@@ -180,15 +280,7 @@ public final class OpenAiChatServerConverter {
         vo.setChoices(List.of(choice));
 
         // ---------- 组装 usage ----------
-        Usage usage = metadata.getUsage();
-        ChatCompletionUsage usageVo = new ChatCompletionUsage();
-        // 输入 token
-        usageVo.setPromptTokens(usage.getPromptTokens());
-        // 输出 token
-        usageVo.setCompletionTokens(usage.getCompletionTokens());
-        // 总计 token
-        usageVo.setTotalTokens(usage.getTotalTokens());
-        vo.setUsage(usageVo);
+        vo.setUsage(toUsageVo(metadata.getUsage()));
         // 返回完整 chat.completion VO
         return vo;
     }
@@ -350,5 +442,43 @@ public final class OpenAiChatServerConverter {
         return hasToolCalls
             ? SupportConstants.FINISH_REASON_TOOL_CALLS
             : SupportConstants.FINISH_REASON_STOP;
+    }
+
+    /**
+     * 流式块 finish_reason：只透传 Generation metadata，中间块不推断。
+     *
+     * @param generation 首个 Generation，可为 null
+     * @return finish_reason；没有则为 null
+     */
+    private static @Nullable String resolveChunkFinishReason(@Nullable Generation generation) {
+        if (Objects.isNull(generation)) {
+            return null;
+        }
+        String finishReason = generation.getMetadata().getFinishReason();
+        return Strings.isNotBlank(finishReason) ? finishReason : null;
+    }
+
+    /**
+     * Spring AI {@link Usage} -> OpenAI usage VO。
+     *
+     * @param usage Spring AI 用量；调用方保证非 null
+     * @return usage VO
+     */
+    private static ChatCompletionUsage toUsageVo(Usage usage) {
+        ChatCompletionUsage usageVo = new ChatCompletionUsage();
+        usageVo.setPromptTokens(usage.getPromptTokens());
+        usageVo.setCompletionTokens(usage.getCompletionTokens());
+        usageVo.setTotalTokens(usage.getTotalTokens());
+        return usageVo;
+    }
+
+    /**
+     * token 计数是否为正。
+     *
+     * @param tokens 可为 null
+     * @return 正数时为 {@code true}
+     */
+    private static boolean positive(@Nullable Integer tokens) {
+        return Objects.nonNull(tokens) && tokens > 0;
     }
 }

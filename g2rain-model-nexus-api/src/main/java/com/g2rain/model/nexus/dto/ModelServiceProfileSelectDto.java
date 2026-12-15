@@ -7,8 +7,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
-
 /**
  * 模型服务配置查询入参DTO
  * 用于ModelServiceProfileDao.selectList方法的条件筛选
@@ -90,28 +88,16 @@ public class ModelServiceProfileSelectDto extends BaseSelectListDto {
     private String apiKey;
 
     /**
-     * 采样温度
-     */
-    @Schema(description = "采样温度")
-    private BigDecimal temperature;
-
-    /**
-     * Top P 采样
-     */
-    @Schema(description = "Top P 采样")
-    private BigDecimal topP;
-
-    /**
      * 最大输出 token 数
      */
     @Schema(description = "最大输出 token 数")
     private Integer maxTokens;
 
     /**
-     * 请求超时毫秒数
+     * 上下文窗口 token 数
      */
-    @Schema(description = "请求超时毫秒数")
-    private Integer timeoutMs;
+    @Schema(description = "上下文窗口 token 数")
+    private Integer contextWindow;
 
     /**
      * 配置状态[ACTIVE:启用, INACTIVE:禁用]

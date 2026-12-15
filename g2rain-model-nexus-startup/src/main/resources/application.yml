@@ -31,6 +31,18 @@ g2rain:
     # 使用 OpenAI 兼容错误体的路径（Ant 风格）；未命中仍返回平台 Result
     protocol-error-path-patterns:
       - /v1/**
+    upstream:
+      # 非流式调用总超时（SDK callTimeout，含读完响应体）
+      call-timeout: 300s
+      # 流式首块超时（应用层 Flux.timeout；流式 SDK 超时用 Duration.ZERO）
+      stream-first-timeout: 60s
+      # 流式块间隔超时（应用层 Flux.timeout）
+      stream-idle-timeout: 30s
+      cache:
+        # 上游客户端缓存条数上限
+        max-size: 200
+        # 上游客户端空闲淘汰时间
+        expire-after-access: 30m
 
 management:
   endpoints:

@@ -2,6 +2,7 @@ package com.g2rain.model.nexus.vo;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.g2rain.model.nexus.schema.ChatCompletionChoice;
 import com.g2rain.model.nexus.schema.ChatCompletionUsage;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -22,6 +23,7 @@ import java.util.List;
 @Setter
 @Getter
 @NoArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @JsonIgnoreProperties(ignoreUnknown = true)
 @Schema(description = "Chat Completions 响应")
 public class ChatCompletionResponse {

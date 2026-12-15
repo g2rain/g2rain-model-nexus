@@ -6,8 +6,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
-
 /**
  * 模型服务配置返回Po
  * 关联表名: model_service_profile
@@ -82,24 +80,59 @@ public class ModelServiceDetailPo extends BasePo {
     private String apiKey;
 
     /**
-     * 采样温度
-     */
-    private BigDecimal temperature;
-
-    /**
-     * Top P 采样
-     */
-    private BigDecimal topP;
-
-    /**
-     * 最大输出 token 数
+     * 最大输出 token 数（配置）
      */
     private Integer maxTokens;
 
     /**
-     * 请求超时毫秒数
+     * 上下文窗口 token 数（配置）
      */
-    private Integer timeoutMs;
+    private Integer contextWindow;
+
+    /**
+     * 附加请求参数（配置，JSON 对象文本）
+     */
+    private String extraBody;
+
+    /**
+     * 支持图片输入（目录）
+     */
+    private Boolean vision;
+
+    /**
+     * 支持视频输入（目录）
+     */
+    private Boolean video;
+
+    /**
+     * 支持函数调用（目录）
+     */
+    private Boolean toolCalling;
+
+    /**
+     * 推理模型（目录）
+     */
+    private Boolean reasoning;
+
+    /**
+     * 最大输出 token 数（目录）
+     */
+    private Integer catalogMaxTokens;
+
+    /**
+     * 上下文窗口 token 数（目录）
+     */
+    private Integer catalogContextWindow;
+
+    /**
+     * 附加请求参数（目录，JSON 对象文本）
+     */
+    private String catalogExtraBody;
+
+    /**
+     * 目录版本号
+     */
+    private Integer catalogVersion;
 
     /**
      * 状态[ACTIVE:启用, INACTIVE:禁用]

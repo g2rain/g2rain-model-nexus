@@ -67,6 +67,15 @@ class UpstreamExceptionTest {
     }
 
     @Test
+    @DisplayName("Flux.timeout 转 UPSTREAM_TIMEOUT")
+    void fluxTimeoutUsesTimeout() {
+        UpstreamException upstream = UpstreamException.of(new java.util.concurrent.TimeoutException("idle"), "openai");
+
+        assertNotNull(upstream);
+        assertEquals(NexusErrorCode.UPSTREAM_TIMEOUT.code(), upstream.getErrorCode());
+    }
+
+    @Test
     @DisplayName("Gemini 用 code 作状态码、status 作厂商码")
     void geminiUsesCodeAsStatus() {
         UpstreamException upstream = UpstreamException.of(new ApiException(404, "NOT_FOUND", "missing"), "gemini");

@@ -2,6 +2,7 @@ package com.g2rain.model.nexus.schema;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.g2rain.model.nexus.enums.MessageRole;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -24,6 +25,7 @@ import java.util.List;
 @Setter
 @Getter
 @NoArgsConstructor
+@JsonInclude(JsonInclude.Include.NON_NULL)
 @Schema(description = "Chat message")
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ChatMessage {

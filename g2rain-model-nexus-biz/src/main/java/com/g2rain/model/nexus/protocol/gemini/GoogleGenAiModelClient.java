@@ -2,27 +2,37 @@ package com.g2rain.model.nexus.protocol.gemini;
 
 
 import com.g2rain.common.exception.BusinessException;
+import com.g2rain.common.utils.Collections;
+import com.g2rain.model.nexus.dto.ChatCompletionRequest;
 import com.g2rain.model.nexus.enums.ModelProtocol;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
+import com.g2rain.model.nexus.protocol.ClientHandle;
 import com.g2rain.model.nexus.protocol.ModelClient;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
 import com.g2rain.model.nexus.protocol.ModelProtocolSupport;
 import com.g2rain.model.nexus.protocol.RerankModel;
+import com.g2rain.model.nexus.support.OpenAiChatServerConverter;
 import com.google.genai.Client;
 import com.google.genai.types.HttpOptions;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatModel;
 import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Component;
 
+import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Google Gemini（GenAI）协议客户端（{@link ModelProtocol#GEMINI}）。
  * <p>
  * 使用 Google GenAI {@link Client} + Spring AI {@link GoogleGenAiChatModel}：
- * 采样参数写入 {@link GoogleGenAiChatOptions}，鉴权与 HTTP（超时 / 可选 baseUrl）
+ * 模型名写入 {@link GoogleGenAiChatOptions}，鉴权与 HTTP（超时 / 可选 baseUrl）
  * 写入 {@link HttpOptions}。
  * <p>
  * 当前未接入 Embedding / Rerank；调用对应 create 方法会抛出业务异常。
@@ -30,6 +40,7 @@ import java.util.Map;
  * @author alpha
  * @since 2026/8/1
  */
+@Slf4j
 @Component
 public class GoogleGenAiModelClient implements ModelClient {
 
@@ -51,49 +62,66 @@ public class GoogleGenAiModelClient implements ModelClient {
     /**
      * 基于接入明细创建对话模型客户端。
      * <p>
-     * 采样参数写入 {@link GoogleGenAiChatOptions}（最大输出对应 {@code maxOutputTokens}）；
-     * 鉴权与 HTTP（超时毫秒 / 可选 baseUrl）写入 {@link HttpOptions}，再组装
-     * {@link GoogleGenAiChatModel}。{@code HttpOptions.extraBody} 写入
-     * {@code enable_thinking=false} 供兼容网关使用，官方 Gemini 通常忽略。
+     * {@link Client} 实现 {@link AutoCloseable}，{@code release} 直接关闭它。
      * </p>
      *
-     * @param endpoint 已启用的模型接入端点（含调用参数）
-     * @return 可执行 {@code call(Prompt)} 的 Spring AI ChatModel
+     * @param endpoint 已启用的模型接入端点
+     * @param timeout  SDK callTimeout；流式为 {@link Duration#ZERO}
+     * @return 模型句柄（含释放逻辑）
      */
     @Override
-    public ChatModel createChatModel(ModelEndpoint endpoint) {
-
-        // ---------- 1. 对话采样参数（注意 Gemini 字段名是 maxOutputTokens） ----------
+    public ClientHandle<ChatModel> createChatModel(ModelEndpoint endpoint, Duration timeout) {
         GoogleGenAiChatOptions options = GoogleGenAiChatOptions.builder()
-            // 模型名，如 Gemini-2.0-flash
             .model(endpoint.modelName())
-            // 温度；null 不覆盖
-            .temperature(ModelProtocolSupport.toDouble(endpoint.options().temperature()))
-            // top_p；null 不覆盖
-            .topP(ModelProtocolSupport.toDouble(endpoint.options().topP()))
-            // 最大输出 token（对应配置表 maxTokens）
-            .maxOutputTokens(endpoint.options().maxTokens())
             .build();
 
-        // ---------- 2. 构建 Google GenAI Client（鉴权 + HTTP 选项） ----------
-        // apiKey 必填：官方 Gemini / 兼容代理均需
         Client.Builder clientBuilder = Client.builder().apiKey(endpoint.apiKey());
-        // HTTP 选项：超时用毫秒整型（与 OpenAI Duration 路径不同）
         HttpOptions.Builder httpOptions = HttpOptions.builder()
-            .timeout(ModelProtocolSupport.resolveTimeoutMs(endpoint.options().timeoutMs()))
-            // 若配置了自定义 baseUrl（代理/私有化），写入 HttpOptions；空白则走官方默认域名
-            .baseUrl(ModelProtocolSupport.normalizeBaseUrl(endpoint.baseUrl()))
-            // 兼容网关：关闭 thinking；Gemini 通常忽略该扩展字段
-            .extraBody(Map.of("chat_template_kwargs", Map.of("enable_thinking", false)));
-        // 把 HTTP 选项挂到 Client
+            .timeout(Math.toIntExact(timeout.toMillis()))
+            .baseUrl(ModelProtocolSupport.normalizeBaseUrl(endpoint.baseUrl()));
         clientBuilder.httpOptions(httpOptions.build());
 
-        // ---------- 3. 组装 Spring AI GoogleGenAiChatModel ----------
-        return GoogleGenAiChatModel.builder()
-            // build() 得到最终 GenAI Client 实例
-            .genAiClient(clientBuilder.build())
+        Client genAiClient = clientBuilder.build();
+        ChatModel chatModel = GoogleGenAiChatModel.builder()
+            .genAiClient(genAiClient)
             .options(options)
             .build();
+
+        return new ClientHandle<>(chatModel, genAiClient);
+    }
+
+    /**
+     * 组装本次 Gemini 对话 options：公共字段、maxOutputTokens、tools；extensions 丢弃并告警。
+     *
+     * @param endpoint 已启用的模型接入端点
+     * @param request  本次 Chat Completions 请求
+     * @return ChatOptions
+     */
+    @Override
+    public ChatOptions chatOptions(ModelEndpoint endpoint, ChatCompletionRequest request) {
+        GoogleGenAiChatOptions.Builder builder = GoogleGenAiChatOptions.builder();
+        if (Objects.nonNull(request.getTemperature())) {
+            builder.temperature(request.getTemperature());
+        }
+        if (Objects.nonNull(request.getTopP())) {
+            builder.topP(request.getTopP());
+        }
+        if (Collections.isNotEmpty(request.getStop())) {
+            builder.stopSequences(request.getStop());
+        }
+        Integer maxTokens = ModelProtocolSupport.resolveMaxTokens(request, endpoint);
+        if (Objects.nonNull(maxTokens)) {
+            builder.maxOutputTokens(maxTokens);
+        }
+        Map<String, Object> extensions = ModelProtocolSupport.mergeExtensions(request, endpoint);
+        if (Collections.isNotEmpty(extensions)) {
+            log.warn("上游协议 {} 不支持 extensions，已丢弃键: {}", protocol().name(), extensions.keySet());
+        }
+        List<ToolCallback> toolCallbacks = OpenAiChatServerConverter.toToolCallbacks(request.getTools());
+        if (Collections.isNotEmpty(toolCallbacks)) {
+            builder.toolCallbacks(toolCallbacks);
+        }
+        return builder.build();
     }
 
     /**
@@ -104,12 +132,12 @@ public class GoogleGenAiModelClient implements ModelClient {
      * </p>
      *
      * @param endpoint 已启用的模型接入端点
+     * @param timeout  请求超时（本实现未使用）
      * @return 不会正常返回；始终抛业务异常
      * @throws BusinessException 协议不支持 Embedding
      */
     @Override
-    public EmbeddingModel createEmbeddingModel(ModelEndpoint endpoint) {
-        // 尚未实现 Gemini Embedding：明确失败，避免返回 null 导致 NPE
+    public ClientHandle<EmbeddingModel> createEmbeddingModel(ModelEndpoint endpoint, Duration timeout) {
         throw new BusinessException(
             NexusErrorCode.EMBEDDING_UNSUPPORTED,
             protocol().name()
@@ -124,11 +152,12 @@ public class GoogleGenAiModelClient implements ModelClient {
      * </p>
      *
      * @param endpoint 已启用的模型接入端点
+     * @param timeout  请求超时（本实现未使用）
      * @return 不会正常返回；始终抛业务异常
      * @throws BusinessException 协议不支持 Rerank
      */
     @Override
-    public RerankModel createRerankModel(ModelEndpoint endpoint) {
+    public ClientHandle<RerankModel> createRerankModel(ModelEndpoint endpoint, Duration timeout) {
         throw new BusinessException(
             NexusErrorCode.RERANK_UNSUPPORTED,
             protocol().name()

@@ -10,7 +10,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
+import java.util.Map;
 
 /**
  * @author alpha
@@ -96,28 +96,64 @@ public class ModelServiceDetailVO extends BaseVo {
     private Boolean apiKeyConfigured;
 
     /**
-     * 采样温度
-     */
-    @Schema(description = "采样温度")
-    private BigDecimal temperature;
-
-    /**
-     * Top P 采样
-     */
-    @Schema(description = "Top P 采样")
-    private BigDecimal topP;
-
-    /**
-     * 最大输出 token 数
+     * 最大输出 token 数（配置）
      */
     @Schema(description = "最大输出 token 数")
     private Integer maxTokens;
 
     /**
-     * 请求超时毫秒数
+     * 上下文窗口 token 数（配置）
      */
-    @Schema(description = "请求超时毫秒数")
-    private Integer timeoutMs;
+    @Schema(description = "上下文窗口 token 数")
+    private Integer contextWindow;
+
+    /**
+     * 附加请求参数（配置，JSON 对象）
+     */
+    @Schema(description = "附加请求参数（JSON 对象）")
+    private Map<String, Object> extraBody;
+
+    /**
+     * 支持图片输入（目录）
+     */
+    @Schema(description = "支持图片输入[0:否,1:是]")
+    private Boolean vision;
+
+    /**
+     * 支持视频输入（目录）
+     */
+    @Schema(description = "支持视频输入[0:否,1:是]")
+    private Boolean video;
+
+    /**
+     * 支持函数调用（目录）
+     */
+    @Schema(description = "支持函数调用[0:否,1:是]")
+    private Boolean toolCalling;
+
+    /**
+     * 推理模型（目录）
+     */
+    @Schema(description = "推理模型[0:否,1:是]")
+    private Boolean reasoning;
+
+    /**
+     * 最大输出 token 数（目录）
+     */
+    @Schema(description = "目录最大输出 token 数")
+    private Integer catalogMaxTokens;
+
+    /**
+     * 上下文窗口 token 数（目录）
+     */
+    @Schema(description = "目录上下文窗口 token 数")
+    private Integer catalogContextWindow;
+
+    /**
+     * 附加请求参数（目录，JSON 对象）
+     */
+    @Schema(description = "目录附加请求参数（JSON 对象）")
+    private Map<String, Object> catalogExtraBody;
 
     /**
      * 状态[ACTIVE:启用, INACTIVE:禁用]

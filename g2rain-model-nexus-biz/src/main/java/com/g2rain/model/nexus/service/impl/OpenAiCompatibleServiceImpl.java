@@ -5,7 +5,9 @@ import com.g2rain.common.exception.BusinessException;
 import com.g2rain.common.exception.SystemErrorCode;
 import com.g2rain.common.utils.Asserts;
 import com.g2rain.common.utils.Strings;
+import com.g2rain.common.web.PrincipalContext;
 import com.g2rain.common.web.PrincipalContextHolder;
+import com.g2rain.model.nexus.config.UpstreamProperties;
 import com.g2rain.model.nexus.converter.ModelUsageRecordConverter;
 import com.g2rain.model.nexus.dto.ChatCompletionRequest;
 import com.g2rain.model.nexus.dto.EmbeddingsRequest;
@@ -14,7 +16,6 @@ import com.g2rain.model.nexus.dto.ModelUsageRecordDto;
 import com.g2rain.model.nexus.dto.RerankRequest;
 import com.g2rain.model.nexus.enums.ModelStatus;
 import com.g2rain.model.nexus.enums.ModelType;
-import com.g2rain.model.nexus.protocol.ModelClient;
 import com.g2rain.model.nexus.protocol.ModelClientRegistry;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
 import com.g2rain.model.nexus.protocol.RerankCallResult;
@@ -36,18 +37,18 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.MessageAggregator;
 import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
 import org.springframework.ai.embedding.Embedding;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.embedding.EmbeddingRequest;
 import org.springframework.ai.embedding.EmbeddingResponse;
-import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
-import org.springframework.ai.tool.ToolCallback;
 import org.springframework.stereotype.Service;
-import org.springframework.util.CollectionUtils;
+import reactor.core.publisher.Flux;
+import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -59,7 +60,7 @@ import java.util.Objects;
  * 职责：
  * <ul>
  *   <li>按 model 名称解析启用中的 {@link ModelEndpoint}</li>
- *   <li>通过 {@link ModelClientRegistry} 按协议获取 {@link ModelClient}</li>
+ *   <li>通过 {@link ModelClientRegistry} 取缓存的上游模型客户端</li>
  *   <li>调用 Chat / Embedding / Rerank，并转换为 OpenAI 兼容响应</li>
  *   <li>尽力写入用量记录（失败只打日志，不影响主流程）</li>
  * </ul>
@@ -91,6 +92,12 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
     private ModelClientRegistry modelClientRegistry;
 
     /**
+     * 上游超时：流式首块 / 块间隔。
+     */
+    @Resource
+    private UpstreamProperties upstreamProperties;
+
+    /**
      * 执行对话补全。
      * <p>
      * 主流程：解析 ACTIVE 的 LLM 明细 → 按协议创建 ChatModel → messages/tools 转 Prompt →
@@ -108,19 +115,17 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
             ModelType.LLM, request.getModel()
         );
 
-        // 2. 按协议拿到厂商客户端，并创建可调用的 ChatModel
-        ModelClient modelClient = modelClientRegistry.require(
-            endpoint.protocol()
-        );
-        ChatModel chatModel = modelClient.createChatModel(endpoint);
+        // 2. 从注册表缓存取非流式 ChatModel，并按请求组装 options
+        ChatModel chatModel = modelClientRegistry.chatModel(endpoint, false);
+        ChatOptions options = modelClientRegistry.require(endpoint.protocol()).chatOptions(endpoint, request);
 
         try {
-            // 3. OpenAI messages -> Spring AI Message 列表，再按是否带 tools 组装 Prompt
+            // 3. OpenAI messages -> Spring AI Message 列表，挂上本次 options
             List<Message> messages = OpenAiChatServerConverter
                 .toPrompt(request.getMessages())
                 .getInstructions();
 
-            Prompt prompt = buildPrompt(chatModel, messages, request);
+            Prompt prompt = new Prompt(messages, options);
 
             // 4. 同步调用大模型
             ChatResponse chatResponse = chatModel.call(prompt);
@@ -142,6 +147,46 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
     }
 
     /**
+     * 执行流式对话补全。
+     * <p>
+     * 端点解析、取流式模型、组装 options 在开流前同步完成；失败直接抛出走正常错误渲染。
+     * {@code Flux.timeout} 管首块与块间隔；完成时经 {@link MessageAggregator} 记用量，取消或出错不记。
+     * </p>
+     *
+     * @param request OpenAI 风格 chat.completions 请求
+     * @return Spring AI 流式块
+     */
+    @Override
+    public Flux<ChatResponse> stream(ChatCompletionRequest request) {
+        // 1. 开流前同步：解析端点、取流式模型、组装 options（失败直接抛）
+        ModelEndpoint endpoint = requireActiveEndpoint(ModelType.LLM, request.getModel());
+        ChatModel chatModel = modelClientRegistry.chatModel(endpoint, true);
+        ChatOptions options = modelClientRegistry.require(endpoint.protocol()).chatOptions(endpoint, request);
+        List<Message> messages = OpenAiChatServerConverter.toPrompt(request.getMessages()).getInstructions();
+        Prompt prompt = new Prompt(messages, options);
+        // 请求线程上的租户上下文；聚合回调可能在其它线程，需显式带回
+        PrincipalContext ctx = PrincipalContextHolder.get();
+
+        // 2. 开流：首块 / 块间隔超时；超时与其它上游异常映射为业务异常
+        Flux<ChatResponse> upstream = chatModel.stream(prompt)
+            .timeout(
+                Mono.delay(upstreamProperties.getStreamFirstTimeout()),
+                _ -> Mono.delay(upstreamProperties.getStreamIdleTimeout())
+            )
+            .onErrorMap(ex -> !(ex instanceof BusinessException), ex -> {
+                log.error("模型流式调用失败, model={}", endpoint.modelName(), ex);
+                return remoteFailure(endpoint, ex);
+            });
+
+        // 3. 聚合完整回复；仅正常完成时落库用量（取消 / 出错不进 doOnComplete）
+        return new MessageAggregator().aggregate(upstream, aggregated ->
+            PrincipalContextHolder.runWith(ctx, () ->
+                recordUsage(endpoint, aggregated.getMetadata().getUsage())
+            )
+        );
+    }
+
+    /**
      * 执行文本向量化。
      * <p>
      * 主流程：解析 ACTIVE 的 VECTOR 明细 → 创建 EmbeddingModel → 归一 input →
@@ -159,13 +204,7 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
             ModelType.VECTOR, request.getModel()
         );
 
-        ModelClient modelClient = modelClientRegistry.require(
-            endpoint.protocol()
-        );
-
-        EmbeddingModel embeddingModel = modelClient.createEmbeddingModel(
-            endpoint
-        );
+        EmbeddingModel embeddingModel = modelClientRegistry.embeddingModel(endpoint);
 
         try {
             // 2. 归一化 input（兼容 string / string[]），并按需附加 dimensions 与 encodingFormat
@@ -231,11 +270,7 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
             ModelType.RERANK, request.getModel()
         );
 
-        ModelClient modelClient = modelClientRegistry.require(
-            endpoint.protocol()
-        );
-
-        RerankModel rerankModel = modelClient.createRerankModel(endpoint);
+        RerankModel rerankModel = modelClientRegistry.rerankModel(endpoint);
 
         try {
             // 2. 调用重排序模型（协议层只回 results + usage）
@@ -261,7 +296,7 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
      * @param ex       调用异常
      * @return 待抛出的异常
      */
-    private static BusinessException remoteFailure(ModelEndpoint endpoint, Exception ex) {
+    private static BusinessException remoteFailure(ModelEndpoint endpoint, Throwable ex) {
         UpstreamException upstream = UpstreamException.of(ex, endpoint.provider());
         if (Objects.nonNull(upstream)) {
             return upstream;
@@ -302,39 +337,6 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
             .filter(ModelEndpoint::defaultFlag)
             .findFirst()
             .orElse(endpoints.getFirst());
-    }
-
-    /**
-     * 将消息列表组装为 Spring AI {@link Prompt}；若请求携带 tools，则挂到 ToolCallingChatOptions。
-     * <p>
-     * tools 经 {@link OpenAiChatServerConverter#toToolCallbacks} 转为仅 schema 的回调；
-     * 模型默认 options 必须实现 {@link ToolCallingChatOptions}，否则无法下发工具定义。
-     *
-     * @param chatModel 当前协议创建的 ChatModel
-     * @param messages  已转换的 Spring AI 消息列表
-     * @param request   原始 OpenAI 请求（取 tools）
-     * @return 可直接 {@code call} 的 Prompt
-     */
-    private static Prompt buildPrompt(ChatModel chatModel, List<Message> messages, ChatCompletionRequest request) {
-        // OpenAI tools[] -> 仅携带 schema 的 ToolCallback（本进程不执行工具）
-        List<ToolCallback> toolCallbacks = OpenAiChatServerConverter.toToolCallbacks(request.getTools());
-        if (CollectionUtils.isEmpty(toolCallbacks)) {
-            // 无工具定义：纯消息 Prompt
-            return new Prompt(messages);
-        }
-
-        // 有工具：必须能 mutate ToolCallingChatOptions，否则无法下发 tool schema
-        ChatOptions options = chatModel.getOptions();
-        if (!(options instanceof ToolCallingChatOptions opts)) {
-            throw new BusinessException(
-                SystemErrorCode.REMOTE_SERVICE_ERROR,
-                "tools require ToolCallingChatOptions",
-                chatModel.getClass().getName()
-            );
-        }
-
-        // 在模型默认 options 上叠加本次请求的 toolCallbacks
-        return new Prompt(messages, opts.mutate().toolCallbacks(toolCallbacks).build());
     }
 
     /**

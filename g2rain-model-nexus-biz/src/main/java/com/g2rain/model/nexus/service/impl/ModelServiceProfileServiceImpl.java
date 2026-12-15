@@ -24,6 +24,7 @@ import com.g2rain.model.nexus.enums.ResourceType;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
 import com.g2rain.model.nexus.service.ModelServiceCatalogService;
 import com.g2rain.model.nexus.service.ModelServiceProfileService;
+import com.g2rain.model.nexus.vo.ModelCapabilityVo;
 import com.g2rain.model.nexus.vo.ModelServiceDetailVO;
 import com.g2rain.model.nexus.vo.ModelServiceOptionVo;
 import com.g2rain.mybatis.pagination.PageContext;
@@ -90,6 +91,18 @@ public class ModelServiceProfileServiceImpl implements ModelServiceProfileServic
         return modelServiceProfileDao.selectOptionsList(selectDto)
             .stream()
             .map(ModelServiceProfileConverter.INSTANCE::po2option)
+            .toList();
+    }
+
+    @Override
+    public List<ModelCapabilityVo> selectCapabilities() {
+        ModelServiceProfileSelectDto selectDto = new ModelServiceProfileSelectDto();
+        selectDto.setModelType(ModelType.LLM.name());
+        selectDto.setStatus(ModelStatus.ACTIVE.name());
+        selectDto.setCatalogStatus(ModelStatus.ACTIVE.name());
+        return modelServiceProfileDao.selectList(selectDto)
+            .stream()
+            .map(ModelServiceProfileConverter.INSTANCE::po2capability)
             .toList();
     }
 
@@ -166,6 +179,8 @@ public class ModelServiceProfileServiceImpl implements ModelServiceProfileServic
             entity.setUpdateTime(Moments.now());
             int success = modelServiceProfileDao.update(entity);
             Asserts.greaterThan(success, 0, SystemErrorCode.UPDATE_DATA_ERROR, id);
+            // 可调默认允许清空：生成 update 跳过 null，由专用语句无条件写入
+            modelServiceProfileDao.updateTunable(entity);
         }
 
         return entity.getId();
@@ -251,6 +266,11 @@ public class ModelServiceProfileServiceImpl implements ModelServiceProfileServic
         catalogDto.setProtocol(dto.getProtocol());
         catalogDto.setBaseUrl(dto.getBaseUrl());
         catalogDto.setDescription(dto.getDescription());
+        // 私有模型：固定能力写入目录；可调默认只留在配置，目录三列留空
+        catalogDto.setVision(dto.getVision());
+        catalogDto.setVideo(dto.getVideo());
+        catalogDto.setToolCalling(dto.getToolCalling());
+        catalogDto.setReasoning(dto.getReasoning());
         if (Strings.isNotBlank(dto.getApiKey())) {
             catalogDto.setApiKey(dto.getApiKey().trim());
         }

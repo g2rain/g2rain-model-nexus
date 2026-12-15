@@ -45,6 +45,14 @@ public interface ModelServiceProfileDao {
     int update(ModelServiceProfilePo entity);
 
     /**
+     * 无条件更新可调默认（{@code null} 写 {@code NULL}），仅保存更新路径调用。
+     *
+     * @param entity 须含 id 与三列可调默认
+     * @return 影响行数
+     */
+    int updateTunable(ModelServiceProfilePo entity);
+
+    /**
      * 根据 ID 删除记录
      *
      * @param id 主键 ID

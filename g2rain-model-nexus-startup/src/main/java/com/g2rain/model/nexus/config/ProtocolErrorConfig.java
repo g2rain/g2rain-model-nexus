@@ -13,7 +13,7 @@ import org.springframework.context.annotation.Configuration;
  * @since 2026/12/7
  */
 @Configuration
-@EnableConfigurationProperties(ModelNexusWebProperties.class)
+@EnableConfigurationProperties({ModelNexusWebProperties.class, UpstreamProperties.class})
 public class ProtocolErrorConfig {
 
     /**

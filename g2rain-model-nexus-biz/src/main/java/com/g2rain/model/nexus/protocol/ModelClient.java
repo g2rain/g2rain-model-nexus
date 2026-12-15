@@ -1,9 +1,13 @@
 package com.g2rain.model.nexus.protocol;
 
 
+import com.g2rain.model.nexus.dto.ChatCompletionRequest;
 import com.g2rain.model.nexus.enums.ModelProtocol;
 import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.embedding.EmbeddingModel;
+
+import java.time.Duration;
 
 /**
  * 模型协议客户端策略接口。
@@ -36,12 +40,25 @@ public interface ModelClient {
     /**
      * 基于接入端点创建对话模型客户端。
      * <p>
-     * 通常会使用配置中的 baseUrl、apiKey、modelName、temperature、topP、maxTokens、timeoutMs 等字段。
+     * options 只含 baseUrl、apiKey、model、超时；采样参数与思考开关不在此设置。
+     * 非流式传 {@code callTimeout}，流式传 {@link Duration#ZERO}（由注册表决定）。
      *
-     * @param endpoint 已启用的模型接入端点（含调用参数）
-     * @return 可执行 {@code call(Prompt)} 的 Spring AI ChatModel
+     * @param endpoint 已启用的模型接入端点
+     * @param timeout  SDK {@code callTimeout}；流式为 {@link Duration#ZERO}
+     * @return 模型句柄（含释放逻辑）
      */
-    ChatModel createChatModel(ModelEndpoint endpoint);
+    ClientHandle<ChatModel> createChatModel(ModelEndpoint endpoint, Duration timeout);
+
+    /**
+     * 按本次请求组装对话 options（采样参数、max_tokens、extensions、tools）。
+     * <p>
+     * 公共字段非空才设置；{@code max_tokens} 与 {@code extensions} 按端点默认值合并规则取值。
+     *
+     * @param endpoint 已启用的模型接入端点
+     * @param request  本次 Chat Completions 请求
+     * @return 可挂到 {@code Prompt} 的 options
+     */
+    ChatOptions chatOptions(ModelEndpoint endpoint, ChatCompletionRequest request);
 
     /**
      * 基于接入端点创建 Embedding 模型客户端。
@@ -51,9 +68,10 @@ public interface ModelClient {
      * 而不是返回 null。
      *
      * @param endpoint 已启用的模型接入端点
-     * @return 可执行 Embedding 调用的 Spring AI EmbeddingModel
+     * @param timeout  SDK {@code callTimeout}（由注册表传入配置值）
+     * @return 模型句柄（含释放逻辑）
      */
-    EmbeddingModel createEmbeddingModel(ModelEndpoint endpoint);
+    ClientHandle<EmbeddingModel> createEmbeddingModel(ModelEndpoint endpoint, Duration timeout);
 
     /**
      * 基于接入端点创建 Rerank 模型客户端。
@@ -63,7 +81,8 @@ public interface ModelClient {
      * 而不是返回 null。
      *
      * @param endpoint 已启用的模型接入端点
-     * @return 可执行 Rerank 调用的 {@link RerankModel}
+     * @param timeout  请求超时（由注册表传入 {@code callTimeout}）
+     * @return 模型句柄（含释放逻辑）
      */
-    RerankModel createRerankModel(ModelEndpoint endpoint);
+    ClientHandle<RerankModel> createRerankModel(ModelEndpoint endpoint, Duration timeout);
 }

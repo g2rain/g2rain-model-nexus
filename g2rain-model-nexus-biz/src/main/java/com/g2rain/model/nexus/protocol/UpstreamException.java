@@ -20,7 +20,7 @@ import java.net.http.HttpTimeoutException;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Supplier;
+import java.util.concurrent.TimeoutException;
 import java.util.regex.Pattern;
 
 /**
@@ -80,8 +80,7 @@ public class UpstreamException extends BusinessException {
      * @param message      厂商原文（已脱敏、截断）
      * @param cause        原始异常
      */
-    private UpstreamException(NexusErrorCode errorCode, String provider, @Nullable String upstreamCode,
-                              String message, Throwable cause) {
+    private UpstreamException(NexusErrorCode errorCode, String provider, @Nullable String upstreamCode, String message, Throwable cause) {
         super(errorCode, cause, provider, message);
         this.provider = provider;
         this.upstreamCode = upstreamCode;
@@ -122,7 +121,7 @@ public class UpstreamException extends BusinessException {
                     return new UpstreamException(NexusErrorCode.UPSTREAM_INVALID_RESPONSE, provider, null,
                         clean(e.getMessage() + "；原始响应：" + raw), ex);
                 }
-                case SocketTimeoutException _, HttpTimeoutException _ -> {
+                case SocketTimeoutException _, HttpTimeoutException _, TimeoutException _ -> {
                     return new UpstreamException(NexusErrorCode.UPSTREAM_TIMEOUT, provider, null, clean(t.getMessage()), ex);
                 }
                 default -> {
@@ -168,12 +167,20 @@ public class UpstreamException extends BusinessException {
     /**
      * 安全读取错误体；格式不符返回空 Map。
      */
-    private static Map<?, ?> bodyOf(Supplier<? extends Map<?, ?>> reader) {
+    private static Map<?, ?> bodyOf(MapReader reader) {
         try {
             return Objects.requireNonNullElse(reader.get(), Map.of());
         } catch (RuntimeException _) {
             return Map.of();
         }
+    }
+
+    /**
+     * 错误体读取；允许返回 {@code null}。
+     */
+    @FunctionalInterface
+    private interface MapReader {
+        @Nullable Map<?, ?> get();
     }
 
     /**

@@ -7,6 +7,8 @@ import com.g2rain.model.nexus.dto.RerankRequest;
 import com.g2rain.model.nexus.vo.ChatCompletionResponse;
 import com.g2rain.model.nexus.vo.EmbeddingsResponse;
 import com.g2rain.model.nexus.vo.RerankResponse;
+import org.springframework.ai.chat.model.ChatResponse;
+import reactor.core.publisher.Flux;
 
 /**
  * OpenAI 兼容模型调用服务。
@@ -27,6 +29,17 @@ public interface OpenAiCompatibleService {
      * @return OpenAI 风格 chat.completion 响应
      */
     ChatCompletionResponse chat(ChatCompletionRequest request);
+
+    /**
+     * 执行流式对话补全。
+     * <p>
+     * 端点解析、取流式模型、组装 options 在开流前同步完成；失败直接抛出。
+     * 完成时记用量；取消或出错不记。
+     *
+     * @param request OpenAI 风格 chat.completions 请求
+     * @return Spring AI 流式块
+     */
+    Flux<ChatResponse> stream(ChatCompletionRequest request);
 
     /**
      * 执行文本向量化。

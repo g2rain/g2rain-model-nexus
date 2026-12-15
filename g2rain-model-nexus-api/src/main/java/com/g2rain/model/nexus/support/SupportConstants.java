@@ -39,6 +39,21 @@ final class SupportConstants {
     static final String OBJECT_CHAT_COMPLETION = "chat.completion";
 
     /**
+     * OpenAI 流式块顶层 object 固定值。
+     */
+    static final String OBJECT_CHAT_COMPLETION_CHUNK = "chat.completion.chunk";
+
+    /**
+     * 流式结束标记（SSE data）。
+     */
+    static final String SSE_DONE = "[DONE]";
+
+    /**
+     * {@code stream_options.include_usage} 字段名。
+     */
+    static final String STREAM_OPTION_INCLUDE_USAGE = "include_usage";
+
+    /**
      * 自造补全 ID 前缀。
      */
     static final String ID_PREFIX = "chatcmpl_";

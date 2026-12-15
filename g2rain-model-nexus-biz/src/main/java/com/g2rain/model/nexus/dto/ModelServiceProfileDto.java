@@ -11,7 +11,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
+import java.util.Map;
 
 /**
  * 模型服务配置查询DTO
@@ -96,16 +96,28 @@ public class ModelServiceProfileDto extends BaseDto {
     private String apiKey;
 
     /**
-     * 采样温度
+     * 支持图片输入[0:否,1:是]，LLM 必填（私有模型写入目录）
      */
-    @Schema(description = "采样温度")
-    private BigDecimal temperature;
+    @Schema(description = "支持图片输入[0:否,1:是]，LLM 必填")
+    private Boolean vision;
 
     /**
-     * Top P 采样
+     * 支持视频输入[0:否,1:是]，LLM 必填（私有模型写入目录）
      */
-    @Schema(description = "Top P 采样")
-    private BigDecimal topP;
+    @Schema(description = "支持视频输入[0:否,1:是]，LLM 必填")
+    private Boolean video;
+
+    /**
+     * 支持函数调用[0:否,1:是]，LLM 必填（私有模型写入目录）
+     */
+    @Schema(description = "支持函数调用[0:否,1:是]，LLM 必填")
+    private Boolean toolCalling;
+
+    /**
+     * 推理模型[0:否,1:是]，LLM 必填（私有模型写入目录）
+     */
+    @Schema(description = "推理模型[0:否,1:是]，LLM 必填")
+    private Boolean reasoning;
 
     /**
      * 最大输出 token 数
@@ -114,10 +126,16 @@ public class ModelServiceProfileDto extends BaseDto {
     private Integer maxTokens;
 
     /**
-     * 请求超时毫秒数
+     * 上下文窗口 token 数
      */
-    @Schema(description = "请求超时毫秒数")
-    private Integer timeoutMs;
+    @Schema(description = "上下文窗口 token 数")
+    private Integer contextWindow;
+
+    /**
+     * 附加请求参数（JSON 对象）
+     */
+    @Schema(description = "附加请求参数（JSON 对象）")
+    private Map<String, Object> extraBody;
 
     /**
      * 模型说明

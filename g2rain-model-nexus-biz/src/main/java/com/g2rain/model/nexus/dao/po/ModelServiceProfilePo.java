@@ -6,8 +6,6 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
-
 /**
  * 模型服务配置返回Po
  * 关联表名: model_service_profile
@@ -52,24 +50,19 @@ public class ModelServiceProfilePo extends BasePo {
     private Boolean defaultFlag;
 
     /**
-     * 采样温度
-     */
-    private BigDecimal temperature;
-
-    /**
-     * Top P 采样
-     */
-    private BigDecimal topP;
-
-    /**
      * 最大输出 token 数
      */
     private Integer maxTokens;
 
     /**
-     * 请求超时毫秒数
+     * 上下文窗口 token 数
      */
-    private Integer timeoutMs;
+    private Integer contextWindow;
+
+    /**
+     * 附加请求参数（JSON 对象文本）
+     */
+    private String extraBody;
 
     /**
      * 状态[ACTIVE:启用, INACTIVE:禁用]

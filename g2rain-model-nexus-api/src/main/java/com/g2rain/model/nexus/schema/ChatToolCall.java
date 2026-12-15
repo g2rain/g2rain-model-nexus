@@ -21,6 +21,9 @@ import lombok.Setter;
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class ChatToolCall {
 
+    @Schema(description = "流式 tool_calls 下标")
+    private Integer index;
+
     @Schema(description = "Tool call id")
     private String id;
 

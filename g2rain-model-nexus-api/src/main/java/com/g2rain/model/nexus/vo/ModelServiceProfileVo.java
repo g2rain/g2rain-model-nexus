@@ -9,7 +9,7 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
-import java.math.BigDecimal;
+import java.util.Map;
 
 /**
  * 模型服务配置返回VO
@@ -56,28 +56,22 @@ public class ModelServiceProfileVo extends BaseVo {
     private Boolean defaultFlag;
 
     /**
-     * 采样温度
-     */
-    @Schema(description = "采样温度")
-    private BigDecimal temperature;
-
-    /**
-     * Top P 采样
-     */
-    @Schema(description = "Top P 采样")
-    private BigDecimal topP;
-
-    /**
      * 最大输出 token 数
      */
     @Schema(description = "最大输出 token 数")
     private Integer maxTokens;
 
     /**
-     * 请求超时毫秒数
+     * 上下文窗口 token 数
      */
-    @Schema(description = "请求超时毫秒数")
-    private Integer timeoutMs;
+    @Schema(description = "上下文窗口 token 数")
+    private Integer contextWindow;
+
+    /**
+     * 附加请求参数（JSON 对象）
+     */
+    @Schema(description = "附加请求参数（JSON 对象）")
+    private Map<String, Object> extraBody;
 
     /**
      * 状态[ACTIVE:启用, INACTIVE:禁用]

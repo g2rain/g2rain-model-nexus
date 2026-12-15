@@ -17,10 +17,9 @@
         <result column="display_name" property="displayName" jdbcType="VARCHAR"/>
         <result column="selectable" property="selectable" jdbcType="TINYINT"/>
         <result column="default_flag" property="defaultFlag" jdbcType="TINYINT"/>
-        <result column="temperature" property="temperature" jdbcType="DECIMAL"/>
-        <result column="top_p" property="topP" jdbcType="DECIMAL"/>
         <result column="max_tokens" property="maxTokens" jdbcType="INTEGER"/>
-        <result column="timeout_ms" property="timeoutMs" jdbcType="INTEGER"/>
+        <result column="context_window" property="contextWindow" jdbcType="INTEGER"/>
+        <result column="extra_body" property="extraBody" jdbcType="LONGVARCHAR"/>
         <result column="status" property="status" jdbcType="VARCHAR"/>
         <result column="description" property="description" jdbcType="VARCHAR"/>
         <!-- deleteFlag字段（如果存在） -->
@@ -42,10 +41,9 @@
         <result column="display_name" property="displayName" jdbcType="VARCHAR"/>
         <result column="selectable" property="selectable" jdbcType="TINYINT"/>
         <result column="default_flag" property="defaultFlag" jdbcType="TINYINT"/>
-        <result column="temperature" property="temperature" jdbcType="DECIMAL"/>
-        <result column="top_p" property="topP" jdbcType="DECIMAL"/>
         <result column="max_tokens" property="maxTokens" jdbcType="INTEGER"/>
-        <result column="timeout_ms" property="timeoutMs" jdbcType="INTEGER"/>
+        <result column="context_window" property="contextWindow" jdbcType="INTEGER"/>
+        <result column="extra_body" property="extraBody" jdbcType="LONGVARCHAR"/>
         <result column="status" property="status" jdbcType="VARCHAR"/>
         <result column="description" property="description" jdbcType="VARCHAR"/>
         <!-- catalog 业务字段 -->
@@ -56,6 +54,14 @@
         <result column="protocol" property="protocol" jdbcType="VARCHAR"/>
         <result column="base_url" property="baseUrl" jdbcType="VARCHAR"/>
         <result column="api_key" property="apiKey" jdbcType="VARCHAR"/>
+        <result column="vision" property="vision" jdbcType="TINYINT"/>
+        <result column="video" property="video" jdbcType="TINYINT"/>
+        <result column="tool_calling" property="toolCalling" jdbcType="TINYINT"/>
+        <result column="reasoning" property="reasoning" jdbcType="TINYINT"/>
+        <result column="catalog_max_tokens" property="catalogMaxTokens" jdbcType="INTEGER"/>
+        <result column="catalog_context_window" property="catalogContextWindow" jdbcType="INTEGER"/>
+        <result column="catalog_extra_body" property="catalogExtraBody" jdbcType="LONGVARCHAR"/>
+        <result column="catalog_version" property="catalogVersion" jdbcType="INTEGER"/>
         <!-- deleteFlag字段（如果存在，取自 profile） -->
         <result column="delete_flag" property="deleteFlag" jdbcType="TINYINT"/>
         <!-- version字段（如果存在，取自 profile） -->
@@ -127,20 +133,12 @@
                         c.api_key
                         <include refid="directionClause"/>
                     </when>
-                    <when test="item.column == 'temperature'">
-                        p.temperature
-                        <include refid="directionClause"/>
-                    </when>
-                    <when test="item.column == 'topP'">
-                        p.top_p
-                        <include refid="directionClause"/>
-                    </when>
                     <when test="item.column == 'maxTokens'">
                         p.max_tokens
                         <include refid="directionClause"/>
                     </when>
-                    <when test="item.column == 'timeoutMs'">
-                        p.timeout_ms
+                    <when test="item.column == 'contextWindow'">
+                        p.context_window
                         <include refid="directionClause"/>
                     </when>
                     <when test="item.column == 'status'">
@@ -172,7 +170,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, catalog_id, model_type, display_name, selectable, default_flag, temperature, top_p, max_tokens, timeout_ms, status, description,
+        organ_id, catalog_id, model_type, display_name, selectable, default_flag, max_tokens, context_window, extra_body, status, description,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -183,7 +181,7 @@
         <!-- 基础字段值 -->
         #{createTime, jdbcType=TIMESTAMP}, #{updateTime, jdbcType=TIMESTAMP},
         <!-- 业务字段值 -->
-        #{organId, jdbcType=BIGINT}, #{catalogId, jdbcType=BIGINT}, #{modelType, jdbcType=VARCHAR}, #{displayName, jdbcType=VARCHAR}, #{selectable, jdbcType=TINYINT}, #{defaultFlag, jdbcType=TINYINT}, #{temperature, jdbcType=DECIMAL}, #{topP, jdbcType=DECIMAL}, #{maxTokens, jdbcType=INTEGER}, #{timeoutMs, jdbcType=INTEGER}, #{status, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR},
+        #{organId, jdbcType=BIGINT}, #{catalogId, jdbcType=BIGINT}, #{modelType, jdbcType=VARCHAR}, #{displayName, jdbcType=VARCHAR}, #{selectable, jdbcType=TINYINT}, #{defaultFlag, jdbcType=TINYINT}, #{maxTokens, jdbcType=INTEGER}, #{contextWindow, jdbcType=INTEGER}, #{extraBody, jdbcType=LONGVARCHAR}, #{status, jdbcType=VARCHAR}, #{description, jdbcType=VARCHAR},
         <!-- deleteFlag字段值（如果存在，设置默认值为0） -->
         0,
         <!-- version字段值（如果存在，设置默认值为0） -->
@@ -215,17 +213,14 @@
             <if test="defaultFlag != null">
                 default_flag = #{defaultFlag, jdbcType=TINYINT},
             </if>
-            <if test="temperature != null">
-                temperature = #{temperature, jdbcType=DECIMAL},
-            </if>
-            <if test="topP != null">
-                top_p = #{topP, jdbcType=DECIMAL},
-            </if>
             <if test="maxTokens != null">
                 max_tokens = #{maxTokens, jdbcType=INTEGER},
             </if>
-            <if test="timeoutMs != null">
-                timeout_ms = #{timeoutMs, jdbcType=INTEGER},
+            <if test="contextWindow != null">
+                context_window = #{contextWindow, jdbcType=INTEGER},
+            </if>
+            <if test="extraBody != null">
+                extra_body = #{extraBody, jdbcType=LONGVARCHAR},
             </if>
             <if test="status != null">
                 status = #{status, jdbcType=VARCHAR},
@@ -247,9 +242,12 @@
         <!-- 基础字段（取自 profile） -->
         p.create_time, p.update_time,
         <!-- profile 业务字段 -->
-        p.organ_id, p.catalog_id, p.model_type, p.display_name, p.selectable, p.default_flag, p.temperature, p.top_p, p.max_tokens, p.timeout_ms, p.status, p.description,
+        p.organ_id, p.catalog_id, p.model_type, p.display_name, p.selectable, p.default_flag, p.max_tokens, p.context_window, p.extra_body, p.status, p.description,
         <!-- catalog 业务字段 -->
         c.model_name, c.resource_type, c.provider, c.protocol, c.base_url, c.api_key,
+        c.vision, c.video, c.tool_calling, c.reasoning,
+        c.max_tokens AS catalog_max_tokens, c.context_window AS catalog_context_window, c.extra_body AS catalog_extra_body,
+        c.version AS catalog_version,
         <!-- deleteFlag字段（如果存在，取自 profile） -->
         p.delete_flag,
         <!-- version字段（如果存在，取自 profile） -->
@@ -270,9 +268,12 @@
         <!-- 基础字段（取自 profile） -->
         p.create_time, p.update_time,
         <!-- profile 业务字段 -->
-        p.organ_id, p.catalog_id, p.model_type, p.display_name, p.selectable, p.default_flag, p.temperature, p.top_p, p.max_tokens, p.timeout_ms, p.status, p.description,
+        p.organ_id, p.catalog_id, p.model_type, p.display_name, p.selectable, p.default_flag, p.max_tokens, p.context_window, p.extra_body, p.status, p.description,
         <!-- catalog 业务字段 -->
         c.model_name, c.resource_type, c.provider, c.protocol, c.base_url, c.api_key,
+        c.vision, c.video, c.tool_calling, c.reasoning,
+        c.max_tokens AS catalog_max_tokens, c.context_window AS catalog_context_window, c.extra_body AS catalog_extra_body,
+        c.version AS catalog_version,
         <!-- deleteFlag字段（如果存在，取自 profile） -->
         p.delete_flag,
         <!-- version字段（如果存在，取自 profile） -->
@@ -350,17 +351,11 @@
             <if test="apiKey != null">
                 AND c.api_key = #{apiKey, jdbcType=VARCHAR}
             </if>
-            <if test="temperature != null">
-                AND p.temperature = #{temperature, jdbcType=DECIMAL}
-            </if>
-            <if test="topP != null">
-                AND p.top_p = #{topP, jdbcType=DECIMAL}
-            </if>
             <if test="maxTokens != null">
                 AND p.max_tokens = #{maxTokens, jdbcType=INTEGER}
             </if>
-            <if test="timeoutMs != null">
-                AND p.timeout_ms = #{timeoutMs, jdbcType=INTEGER}
+            <if test="contextWindow != null">
+                AND p.context_window = #{contextWindow, jdbcType=INTEGER}
             </if>
             <if test="status != null">
                 AND p.status = #{status, jdbcType=VARCHAR}
@@ -393,7 +388,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, catalog_id, model_type, display_name, selectable, default_flag, temperature, top_p, max_tokens, timeout_ms, status, description,
+        organ_id, catalog_id, model_type, display_name, selectable, default_flag, max_tokens, context_window, extra_body, status, description,
         <!-- deleteFlag字段（如果存在） -->
         delete_flag,
         <!-- version字段（如果存在） -->
@@ -406,7 +401,7 @@
             <!-- 基础字段值 -->
             #{item.createTime, jdbcType=TIMESTAMP}, #{item.updateTime, jdbcType=TIMESTAMP},
             <!-- 业务字段值 -->
-            #{item.organId, jdbcType=BIGINT}, #{item.catalogId, jdbcType=BIGINT}, #{item.modelType, jdbcType=VARCHAR}, #{item.displayName, jdbcType=VARCHAR}, #{item.selectable, jdbcType=TINYINT}, #{item.defaultFlag, jdbcType=TINYINT}, #{item.temperature, jdbcType=DECIMAL}, #{item.topP, jdbcType=DECIMAL}, #{item.maxTokens, jdbcType=INTEGER}, #{item.timeoutMs, jdbcType=INTEGER}, #{item.status, jdbcType=VARCHAR}, #{item.description, jdbcType=VARCHAR},
+            #{item.organId, jdbcType=BIGINT}, #{item.catalogId, jdbcType=BIGINT}, #{item.modelType, jdbcType=VARCHAR}, #{item.displayName, jdbcType=VARCHAR}, #{item.selectable, jdbcType=TINYINT}, #{item.defaultFlag, jdbcType=TINYINT}, #{item.maxTokens, jdbcType=INTEGER}, #{item.contextWindow, jdbcType=INTEGER}, #{item.extraBody, jdbcType=LONGVARCHAR}, #{item.status, jdbcType=VARCHAR}, #{item.description, jdbcType=VARCHAR},
             <!-- deleteFlag字段值（如果存在，设置默认值为0） -->
             0,
             <!-- version字段值（如果存在，设置默认值为0） -->
@@ -444,17 +439,14 @@
             <if test="defaultFlag != null">
                 default_flag = #{defaultFlag, jdbcType=TINYINT},
             </if>
-            <if test="temperature != null">
-                temperature = #{temperature, jdbcType=DECIMAL},
-            </if>
-            <if test="topP != null">
-                top_p = #{topP, jdbcType=DECIMAL},
-            </if>
             <if test="maxTokens != null">
                 max_tokens = #{maxTokens, jdbcType=INTEGER},
             </if>
-            <if test="timeoutMs != null">
-                timeout_ms = #{timeoutMs, jdbcType=INTEGER},
+            <if test="contextWindow != null">
+                context_window = #{contextWindow, jdbcType=INTEGER},
+            </if>
+            <if test="extraBody != null">
+                extra_body = #{extraBody, jdbcType=LONGVARCHAR},
             </if>
             <if test="status != null">
                 status = #{status, jdbcType=VARCHAR},
@@ -606,4 +598,15 @@
           AND default_flag = 1
           AND (delete_flag = 0 OR delete_flag IS NULL)
     </update>
+
+    <!-- 可调默认：无条件写入（null 写 NULL），仅保存更新路径调用 -->
+    <update id="updateTunable" parameterType="com.g2rain.model.nexus.dao.po.ModelServiceProfilePo">
+        UPDATE model_service_profile
+        SET max_tokens = #{maxTokens, jdbcType=INTEGER},
+            context_window = #{contextWindow, jdbcType=INTEGER},
+            extra_body = #{extraBody, jdbcType=LONGVARCHAR}
+        WHERE id = #{id, jdbcType=BIGINT}
+          AND (delete_flag = 0 OR delete_flag IS NULL)
+    </update>
+
 </mapper>

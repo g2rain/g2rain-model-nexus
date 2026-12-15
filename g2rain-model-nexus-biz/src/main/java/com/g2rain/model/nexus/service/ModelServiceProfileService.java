@@ -6,6 +6,7 @@ import com.g2rain.model.nexus.dto.ModelServiceProfileDto;
 import com.g2rain.model.nexus.dto.ModelServiceProfileSelectDto;
 import com.g2rain.model.nexus.dto.UpdateStatusDto;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
+import com.g2rain.model.nexus.vo.ModelCapabilityVo;
 import com.g2rain.model.nexus.vo.ModelServiceDetailVO;
 import com.g2rain.model.nexus.vo.ModelServiceOptionVo;
 
@@ -41,6 +42,13 @@ public interface ModelServiceProfileService {
      * @return ACTIVE 模型选项列表
      */
     List<ModelServiceOptionVo> selectActiveOptions();
+
+    /**
+     * 当前机构配置与目录均 ACTIVE 的 LLM 能力与合并后的可调默认。
+     *
+     * @return 能力列表
+     */
+    List<ModelCapabilityVo> selectCapabilities();
 
     /**
      * 根据条件分页查询

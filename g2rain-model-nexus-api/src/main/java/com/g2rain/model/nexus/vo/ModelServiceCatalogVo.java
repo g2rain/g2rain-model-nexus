@@ -9,6 +9,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.Map;
+
 /**
  * 模型服务目录返回VO
  * 关联表名: model_service_catalog
@@ -70,6 +72,48 @@ public class ModelServiceCatalogVo extends BaseVo {
      */
     @Schema(description = "状态[ACTIVE:启用,INACTIVE:禁用]")
     private String status;
+
+    /**
+     * 支持图片输入[0:否,1:是]，LLM 必填
+     */
+    @Schema(description = "支持图片输入[0:否,1:是]，LLM 必填")
+    private Boolean vision;
+
+    /**
+     * 支持视频输入[0:否,1:是]，LLM 必填
+     */
+    @Schema(description = "支持视频输入[0:否,1:是]，LLM 必填")
+    private Boolean video;
+
+    /**
+     * 支持函数调用[0:否,1:是]，LLM 必填
+     */
+    @Schema(description = "支持函数调用[0:否,1:是]，LLM 必填")
+    private Boolean toolCalling;
+
+    /**
+     * 推理模型[0:否,1:是]，LLM 必填
+     */
+    @Schema(description = "推理模型[0:否,1:是]，LLM 必填")
+    private Boolean reasoning;
+
+    /**
+     * 上下文窗口 token 数
+     */
+    @Schema(description = "上下文窗口 token 数")
+    private Integer contextWindow;
+
+    /**
+     * 最大输出 token 数
+     */
+    @Schema(description = "最大输出 token 数")
+    private Integer maxTokens;
+
+    /**
+     * 附加请求参数（JSON 对象）
+     */
+    @Schema(description = "附加请求参数（JSON 对象）")
+    private Map<String, Object> extraBody;
 
     /**
      * 说明

@@ -15,6 +15,7 @@ import com.g2rain.model.nexus.dto.ModelServiceCatalogDto;
 import com.g2rain.model.nexus.dto.ModelServiceCatalogSelectDto;
 import com.g2rain.model.nexus.dto.UpdateStatusDto;
 import com.g2rain.model.nexus.enums.ModelStatus;
+import com.g2rain.model.nexus.enums.ModelType;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
 import com.g2rain.model.nexus.enums.ResourceType;
 import com.g2rain.model.nexus.service.ModelServiceCatalogService;
@@ -38,6 +39,14 @@ import java.util.Objects;
  */
 @Service(value = "modelServiceCatalogServiceImpl")
 public class ModelServiceCatalogServiceImpl implements ModelServiceCatalogService {
+
+    private static final String PARAM_VISION = "vision";
+
+    private static final String PARAM_VIDEO = "video";
+
+    private static final String PARAM_TOOL_CALLING = "toolCalling";
+
+    private static final String PARAM_REASONING = "reasoning";
 
     @Resource(name = "modelServiceCatalogDao")
     private ModelServiceCatalogDao modelServiceCatalogDao;
@@ -74,9 +83,9 @@ public class ModelServiceCatalogServiceImpl implements ModelServiceCatalogServic
 
         // 目录 page 只查模型广场（MARKET）；私有目录随模型配置维护
         query.setResourceType(ResourceType.MARKET.name());
-        Page<ModelServiceCatalogPo> page = PageContext.of(selectDto.getPageNum(), selectDto.getPageSize(), () -> {
-            modelServiceCatalogDao.selectList(selectDto.getQuery());
-        });
+        Page<ModelServiceCatalogPo> page = PageContext.of(selectDto.getPageNum(), selectDto.getPageSize(), () ->
+            modelServiceCatalogDao.selectList(selectDto.getQuery())
+        );
         List<ModelServiceCatalogVo> result = page.getResult()
             .stream()
             .map(ModelServiceCatalogConverter.INSTANCE::po2vo)
@@ -91,12 +100,29 @@ public class ModelServiceCatalogServiceImpl implements ModelServiceCatalogServic
         dto.setResourceType(resourceType.name());
         Validations.validateSave(dto);
 
+        // 判断是新增还是更新
+        Long id = dto.getId();
+        boolean isUpdate = Objects.nonNull(id) && id != 0;
+        ModelServiceCatalogPo existing = null;
+        if (isUpdate) {
+            existing = modelServiceCatalogDao.selectById(id);
+            Asserts.isTrue(Objects.nonNull(existing), SystemErrorCode.DATA_NOT_EXISTS, id);
+            assertTypeMatch(existing, resourceType, id);
+            if (ResourceType.CUSTOM == resourceType) {
+                assertCustomReferencedByCurrentOrgan(id);
+            }
+        }
+
+        String modelType = dto.getModelType();
+        if (Objects.isNull(modelType) && Objects.nonNull(existing)) {
+            modelType = existing.getModelType();
+        }
+        applyFixedCapabilities(dto, modelType);
+
         // 转换 DTO 为 PO
         ModelServiceCatalogPo entity = ModelServiceCatalogConverter.INSTANCE.dto2po(dto);
 
-        // 判断是新增还是更新
-        Long id = entity.getId();
-        if (Objects.isNull(id) || id == 0) {
+        if (!isUpdate) {
             // 新增：使用IdGenerator生成主键
             entity.setId(idGenerator.generateId());
             LocalDateTime now = Moments.now();
@@ -113,22 +139,34 @@ public class ModelServiceCatalogServiceImpl implements ModelServiceCatalogServic
             int success = modelServiceCatalogDao.insert(entity);
             Asserts.greaterThan(success, 0, SystemErrorCode.CREATE_DATA_ERROR);
         } else {
-            ModelServiceCatalogPo existing = modelServiceCatalogDao.selectById(id);
-            Asserts.isTrue(Objects.nonNull(existing), SystemErrorCode.DATA_NOT_EXISTS, id);
-            assertTypeMatch(existing, resourceType, id);
-            if (ResourceType.CUSTOM == resourceType) {
-                assertCustomReferencedByCurrentOrgan(id);
-            }
-
             // 更新：不允许改类型与状态
             entity.setResourceType(null);
             entity.setStatus(null);
             entity.setUpdateTime(Moments.now());
             int success = modelServiceCatalogDao.update(entity);
             Asserts.greaterThan(success, 0, SystemErrorCode.UPDATE_DATA_ERROR, id);
+            // 可调默认允许清空：生成 update 跳过 null，由专用语句无条件写入
+            modelServiceCatalogDao.updateTunable(entity);
         }
 
         return entity.getId();
+    }
+
+    /**
+     * LLM：四项固定能力必填；非 LLM：四项置空。
+     */
+    private static void applyFixedCapabilities(ModelServiceCatalogDto dto, String modelType) {
+        if (ModelType.LLM.name().equals(modelType)) {
+            Asserts.isTrue(Objects.nonNull(dto.getVision()), SystemErrorCode.PARAM_REQUIRED, PARAM_VISION);
+            Asserts.isTrue(Objects.nonNull(dto.getVideo()), SystemErrorCode.PARAM_REQUIRED, PARAM_VIDEO);
+            Asserts.isTrue(Objects.nonNull(dto.getToolCalling()), SystemErrorCode.PARAM_REQUIRED, PARAM_TOOL_CALLING);
+            Asserts.isTrue(Objects.nonNull(dto.getReasoning()), SystemErrorCode.PARAM_REQUIRED, PARAM_REASONING);
+            return;
+        }
+        dto.setVision(null);
+        dto.setVideo(null);
+        dto.setToolCalling(null);
+        dto.setReasoning(null);
     }
 
     @Override
