@@ -8,7 +8,6 @@ import com.g2rain.model.nexus.dto.ModelServiceProfileDto;
 import com.g2rain.model.nexus.dto.ModelServiceProfileSelectDto;
 import com.g2rain.model.nexus.dto.UpdateStatusDto;
 import com.g2rain.model.nexus.service.ModelServiceProfileService;
-import com.g2rain.model.nexus.vo.ModelCapabilityVo;
 import com.g2rain.model.nexus.vo.ModelServiceDetailVO;
 import com.g2rain.model.nexus.vo.ModelServiceOptionVo;
 import com.g2rain.web.interceptors.annotations.IdentityInject;
@@ -48,12 +47,6 @@ public class ModelServiceProfileController implements ModelServiceProfileApi {
     @IdentityInject(organIdPropertyName = "organId")
     public Result<List<ModelServiceOptionVo>> selectActiveOptions() {
         return Result.success(modelServiceProfileService.selectActiveOptions());
-    }
-
-    @Override
-    @IdentityInject(organIdPropertyName = "organId")
-    public Result<List<ModelCapabilityVo>> selectCapabilities() {
-        return Result.success(modelServiceProfileService.selectCapabilities());
     }
 
     @Override

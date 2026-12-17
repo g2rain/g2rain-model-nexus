@@ -16,6 +16,6 @@ import lombok.Setter;
 public class UpdateStatusDto {
 
     @NotBlank
-    @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "业务状态")
+    @Schema(description = "业务状态")
     private String status;
 }

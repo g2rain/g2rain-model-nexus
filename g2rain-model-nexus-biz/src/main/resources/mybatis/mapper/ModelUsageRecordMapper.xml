@@ -20,6 +20,7 @@
         <result column="prompt_tokens" property="promptTokens" jdbcType="INTEGER"/>
         <result column="completion_tokens" property="completionTokens" jdbcType="INTEGER"/>
         <result column="total_tokens" property="totalTokens" jdbcType="INTEGER"/>
+        <result column="image_count" property="imageCount" jdbcType="INTEGER"/>
         <!-- version字段（如果存在） -->
         <result column="version" property="version" jdbcType="INTEGER"/>
     </resultMap>
@@ -85,6 +86,10 @@
                         total_tokens
                         <include refid="directionClause"/>
                     </when>
+                    <when test="item.column == 'imageCount'">
+                        image_count
+                        <include refid="directionClause"/>
+                    </when>
                 </choose>
             </foreach>
         </trim>
@@ -98,7 +103,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens,
+        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens, image_count,
         <!-- version字段（如果存在） -->
         version
         ) VALUES (
@@ -107,7 +112,7 @@
         <!-- 基础字段值 -->
         #{createTime, jdbcType=TIMESTAMP}, #{updateTime, jdbcType=TIMESTAMP},
         <!-- 业务字段值 -->
-        #{organId, jdbcType=BIGINT}, #{profileId, jdbcType=BIGINT}, #{catalogId, jdbcType=BIGINT}, #{protocol, jdbcType=VARCHAR}, #{provider, jdbcType=VARCHAR}, #{modelName, jdbcType=VARCHAR}, #{promptTokens, jdbcType=INTEGER}, #{completionTokens, jdbcType=INTEGER}, #{totalTokens, jdbcType=INTEGER},
+        #{organId, jdbcType=BIGINT}, #{profileId, jdbcType=BIGINT}, #{catalogId, jdbcType=BIGINT}, #{protocol, jdbcType=VARCHAR}, #{provider, jdbcType=VARCHAR}, #{modelName, jdbcType=VARCHAR}, #{promptTokens, jdbcType=INTEGER}, #{completionTokens, jdbcType=INTEGER}, #{totalTokens, jdbcType=INTEGER}, #{imageCount, jdbcType=INTEGER},
         <!-- version字段值（如果存在，设置默认值为0） -->
         0
         )
@@ -149,6 +154,9 @@
             <if test="totalTokens != null">
                 total_tokens = #{totalTokens, jdbcType=INTEGER},
             </if>
+            <if test="imageCount != null">
+                image_count = #{imageCount, jdbcType=INTEGER},
+            </if>
             <!-- version字段更新（如果存在，版本号自增） -->
             version = version + 1
         </set>
@@ -163,7 +171,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens,
+        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens, image_count,
         <!-- version字段（如果存在） -->
         version
         FROM model_usage_record
@@ -178,7 +186,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens,
+        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens, image_count,
         <!-- version字段（如果存在） -->
         version
         FROM model_usage_record
@@ -246,6 +254,9 @@
             <if test="totalTokens != null">
                 AND total_tokens = #{totalTokens, jdbcType=INTEGER}
             </if>
+            <if test="imageCount != null">
+                AND image_count = #{imageCount, jdbcType=INTEGER}
+            </if>
         </where>
         <include refid="dynamicOrderBy"/>
     </sql>
@@ -263,7 +274,7 @@
         <!-- 基础字段 -->
         create_time, update_time,
         <!-- 业务字段 -->
-        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens,
+        organ_id, profile_id, catalog_id, protocol, provider, model_name, prompt_tokens, completion_tokens, total_tokens, image_count,
         <!-- version字段（如果存在） -->
         version
         ) VALUES
@@ -274,7 +285,7 @@
             <!-- 基础字段值 -->
             #{item.createTime, jdbcType=TIMESTAMP}, #{item.updateTime, jdbcType=TIMESTAMP},
             <!-- 业务字段值 -->
-            #{item.organId, jdbcType=BIGINT}, #{item.profileId, jdbcType=BIGINT}, #{item.catalogId, jdbcType=BIGINT}, #{item.protocol, jdbcType=VARCHAR}, #{item.provider, jdbcType=VARCHAR}, #{item.modelName, jdbcType=VARCHAR}, #{item.promptTokens, jdbcType=INTEGER}, #{item.completionTokens, jdbcType=INTEGER}, #{item.totalTokens, jdbcType=INTEGER},
+            #{item.organId, jdbcType=BIGINT}, #{item.profileId, jdbcType=BIGINT}, #{item.catalogId, jdbcType=BIGINT}, #{item.protocol, jdbcType=VARCHAR}, #{item.provider, jdbcType=VARCHAR}, #{item.modelName, jdbcType=VARCHAR}, #{item.promptTokens, jdbcType=INTEGER}, #{item.completionTokens, jdbcType=INTEGER}, #{item.totalTokens, jdbcType=INTEGER}, #{item.imageCount, jdbcType=INTEGER},
             <!-- version字段值（如果存在，设置默认值为0） -->
             0
             )
@@ -321,6 +332,9 @@
             </if>
             <if test="totalTokens != null">
                 total_tokens = #{totalTokens, jdbcType=INTEGER},
+            </if>
+            <if test="imageCount != null">
+                image_count = #{imageCount, jdbcType=INTEGER},
             </if>
             <!-- version字段更新（乐观锁版本号自增） -->
             version = version + 1

@@ -89,4 +89,11 @@ public class ModelUsageRecordDto extends BaseDto {
     @NotNull(groups = CreateGroup.class)
     @Schema(description = "总 token 数（新增必填）")
     private Integer totalTokens;
+
+    /**
+     * 生成图片张数
+     */
+    @NotNull(groups = CreateGroup.class)
+    @Schema(description = "生成图片张数（新增必填）")
+    private Integer imageCount;
 }

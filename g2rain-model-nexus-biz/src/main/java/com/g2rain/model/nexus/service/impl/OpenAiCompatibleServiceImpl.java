@@ -4,35 +4,55 @@ package com.g2rain.model.nexus.service.impl;
 import com.g2rain.common.exception.BusinessException;
 import com.g2rain.common.exception.SystemErrorCode;
 import com.g2rain.common.utils.Asserts;
+import com.g2rain.common.utils.Collections;
 import com.g2rain.common.utils.Strings;
 import com.g2rain.common.web.PrincipalContext;
 import com.g2rain.common.web.PrincipalContextHolder;
+import com.g2rain.common.utils.Moments;
 import com.g2rain.model.nexus.config.UpstreamProperties;
 import com.g2rain.model.nexus.converter.ModelUsageRecordConverter;
+import com.g2rain.model.nexus.dao.VideoTaskDao;
+import com.g2rain.model.nexus.dao.po.VideoTaskPo;
 import com.g2rain.model.nexus.dto.ChatCompletionRequest;
 import com.g2rain.model.nexus.dto.EmbeddingsRequest;
+import com.g2rain.model.nexus.dto.ImageGenerationRequest;
 import com.g2rain.model.nexus.dto.ModelServiceProfileSelectDto;
 import com.g2rain.model.nexus.dto.ModelUsageRecordDto;
 import com.g2rain.model.nexus.dto.RerankRequest;
+import com.g2rain.model.nexus.dto.VideoGenerationRequest;
+import com.g2rain.model.nexus.dto.VideoTaskAddDto;
+import com.g2rain.model.nexus.dto.VideoTaskSelectDto;
+import com.g2rain.model.nexus.enums.ModelCapability;
 import com.g2rain.model.nexus.enums.ModelStatus;
 import com.g2rain.model.nexus.enums.ModelType;
+import com.g2rain.model.nexus.enums.NexusErrorCode;
 import com.g2rain.model.nexus.protocol.ModelClientRegistry;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
 import com.g2rain.model.nexus.protocol.RerankCallResult;
 import com.g2rain.model.nexus.protocol.RerankModel;
 import com.g2rain.model.nexus.protocol.UpstreamException;
+import com.g2rain.model.nexus.schema.ChatMessage;
+import com.g2rain.model.nexus.schema.ContentPart;
 import com.g2rain.model.nexus.schema.EmbeddingData;
 import com.g2rain.model.nexus.schema.EmbeddingUsage;
 import com.g2rain.model.nexus.service.ModelServiceProfileService;
 import com.g2rain.model.nexus.service.ModelUsageRecordService;
 import com.g2rain.model.nexus.service.OpenAiCompatibleService;
+import com.g2rain.model.nexus.service.VideoTaskService;
 import com.g2rain.model.nexus.support.OpenAiChatServerConverter;
 import com.g2rain.model.nexus.support.OpenAiRerankConverter;
+import com.g2rain.model.nexus.support.SupportConstants;
 import com.g2rain.model.nexus.vo.ChatCompletionResponse;
 import com.g2rain.model.nexus.vo.EmbeddingsResponse;
+import com.g2rain.model.nexus.vo.ImageGenerationResponse;
 import com.g2rain.model.nexus.vo.RerankResponse;
+import com.g2rain.model.nexus.vo.VideoGenerationResponse;
+import com.g2rain.model.nexus.vo.VideoTaskVo;
+import org.springframework.ai.chat.metadata.DefaultUsage;
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatModel;
@@ -47,12 +67,16 @@ import org.springframework.ai.embedding.EmbeddingResponse;
 import org.springframework.ai.openai.OpenAiEmbeddingModel;
 import org.springframework.ai.openai.OpenAiEmbeddingOptions;
 import org.springframework.stereotype.Service;
+import org.springframework.web.context.request.RequestAttributes;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * {@link OpenAiCompatibleService} 的默认实现。
@@ -86,6 +110,18 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
     private ModelUsageRecordService modelUsageRecordService;
 
     /**
+     * 视频生成任务服务。
+     */
+    @Resource(name = "videoTaskServiceImpl")
+    private VideoTaskService videoTaskService;
+
+    /**
+     * 视频生成任务 DAO（条件更新 completed）。
+     */
+    @Resource(name = "videoTaskDao")
+    private VideoTaskDao videoTaskDao;
+
+    /**
      * 协议客户端注册表，按 {@code protocol} 路由到 OpenAI / Anthropic / Gemini 等实现。
      */
     @Resource
@@ -110,10 +146,10 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
      */
     @Override
     public ChatCompletionResponse chat(ChatCompletionRequest request) {
-        // 1. 按 model 找到启用中的接入配置（含 baseUrl / apiKey / protocol 等）
-        ModelEndpoint endpoint = requireActiveEndpoint(
-            ModelType.LLM, request.getModel()
-        );
+        // 1. 按 model / 能力请求头找到启用中的接入配置（含 baseUrl / apiKey / protocol 等）
+        ModelEndpoint endpoint = requireActiveEndpoint(ModelType.LLM, request.getModel());
+        writeModelCapabilityHeaders(endpoint);
+        validateInputSupport(endpoint, request.getMessages());
 
         // 2. 从注册表缓存取非流式 ChatModel，并按请求组装 options
         ChatModel chatModel = modelClientRegistry.chatModel(endpoint, false);
@@ -131,7 +167,7 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
             ChatResponse chatResponse = chatModel.call(prompt);
 
             // 5. 记录本次 prompt/completion token 用量（失败不影响返回）
-            recordUsage(endpoint, chatResponse.getMetadata().getUsage());
+            recordUsage(endpoint, chatResponse.getMetadata().getUsage(), 0);
 
             // 6. Spring AI 响应 -> OpenAI chat.completion 形态 VO
             return OpenAiChatServerConverter.fromChatResponse(
@@ -158,8 +194,10 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
      */
     @Override
     public Flux<ChatResponse> stream(ChatCompletionRequest request) {
-        // 1. 开流前同步：解析端点、取流式模型、组装 options（失败直接抛）
+        // 1. 开流前同步：解析端点、写能力头、输入校验、取流式模型、组装 options（失败直接抛）
         ModelEndpoint endpoint = requireActiveEndpoint(ModelType.LLM, request.getModel());
+        writeModelCapabilityHeaders(endpoint);
+        validateInputSupport(endpoint, request.getMessages());
         ChatModel chatModel = modelClientRegistry.chatModel(endpoint, true);
         ChatOptions options = modelClientRegistry.require(endpoint.protocol()).chatOptions(endpoint, request);
         List<Message> messages = OpenAiChatServerConverter.toPrompt(request.getMessages()).getInstructions();
@@ -181,7 +219,7 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
         // 3. 聚合完整回复；仅正常完成时落库用量（取消 / 出错不进 doOnComplete）
         return new MessageAggregator().aggregate(upstream, aggregated ->
             PrincipalContextHolder.runWith(ctx, () ->
-                recordUsage(endpoint, aggregated.getMetadata().getUsage())
+                recordUsage(endpoint, aggregated.getMetadata().getUsage(), 0)
             )
         );
     }
@@ -220,7 +258,7 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
 
             // 4. 落库用量
             Usage usage = response.getMetadata().getUsage();
-            recordUsage(endpoint, usage);
+            recordUsage(endpoint, usage, 0);
 
             // 5. 将每条向量结果转为 OpenAI embeddings.data 元素
             List<EmbeddingData> data = new ArrayList<>();
@@ -277,7 +315,7 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
             RerankCallResult callResult = rerankModel.call(request);
 
             // 3. 落库用量（厂商未回 usage 时为 null，recordUsage 直接跳过）
-            recordUsage(endpoint, callResult.usage());
+            recordUsage(endpoint, callResult.usage(), 0);
 
             // 4. 组装对外 VO；model 回显请求侧标识（路由键），与 embeddings 一致
             return OpenAiRerankConverter.toResponse(callResult, request.getModel());
@@ -286,6 +324,152 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
         } catch (Exception ex) {
             log.error("Rerank 调用失败, model={}", endpoint.modelName(), ex);
             throw remoteFailure(endpoint, ex);
+        }
+    }
+
+    /**
+     * 执行图片生成。
+     * <p>
+     * 解析 ACTIVE 的 IMAGE 明细 → 按协议生成 → 记用量（{@code image_count} 为返回张数）。
+     * </p>
+     *
+     * @param request OpenAI 风格 images/generations 请求
+     * @return OpenAI 风格图片生成响应
+     */
+    @Override
+    public ImageGenerationResponse generateImage(ImageGenerationRequest request) {
+        ModelEndpoint endpoint = requireActiveEndpoint(ModelType.IMAGE, request.getModel());
+        try {
+            ImageGenerationResponse response = modelClientRegistry.generateImage(endpoint, request);
+            int imageCount = Collections.isEmpty(response.getData()) ? 0 : response.getData().size();
+            ImageGenerationResponse.Usage usage = response.getUsage();
+            Integer promptTokens = null;
+            Integer completionTokens = null;
+            Integer totalTokens = null;
+            if (usage != null) {
+                promptTokens = usage.getPromptTokens();
+                completionTokens = usage.getCompletionTokens();
+                totalTokens = usage.getTotalTokens();
+            }
+            if (imageCount > 0 || totalTokens != null || completionTokens != null) {
+                recordUsage(endpoint, new DefaultUsage(
+                    Objects.requireNonNullElse(promptTokens, 0),
+                    Objects.requireNonNullElse(completionTokens, 0),
+                    Objects.requireNonNullElse(totalTokens, 0)
+                ), imageCount);
+            }
+            return response;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("图片生成失败, model={}", endpoint.modelName(), ex);
+            throw remoteFailure(endpoint, ex);
+        }
+    }
+
+    /**
+     * 提交视频生成任务并落库 {@code video_task}。
+     *
+     * @param request OpenAI 风格 videos 请求
+     * @return 含厂商任务 ID 与状态的响应
+     */
+    @Override
+    public VideoGenerationResponse submitVideo(VideoGenerationRequest request) {
+        ModelEndpoint endpoint = requireActiveEndpoint(ModelType.VIDEO, request.getModel());
+        try {
+            VideoGenerationResponse response = modelClientRegistry.submitVideo(endpoint, request);
+            VideoTaskAddDto addDto = new VideoTaskAddDto();
+            addDto.setOrganId(PrincipalContextHolder.getOrganId());
+            addDto.setProfileId(endpoint.profileId());
+            addDto.setProviderTaskId(response.getId());
+            addDto.setStatus(Objects.requireNonNullElse(response.getStatus(), SupportConstants.VIDEO_STATUS_QUEUED));
+            videoTaskService.add(addDto);
+            return response;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("视频生成提交失败, model={}", endpoint.modelName(), ex);
+            throw remoteFailure(endpoint, ex);
+        }
+    }
+
+    /**
+     * 查询视频生成任务：本地任务 → 按 profile 取端点 → 查上游 → 完成时条件更新并记一次用量。
+     *
+     * @param taskId 厂商任务 ID
+     * @return 最新状态响应
+     */
+    @Override
+    public VideoGenerationResponse queryVideo(String taskId) {
+        VideoTaskSelectDto selectDto = new VideoTaskSelectDto();
+        selectDto.setProviderTaskId(taskId);
+        List<VideoTaskVo> tasks = videoTaskService.selectList(selectDto);
+        Asserts.notEmpty(tasks, SystemErrorCode.RESOURCE_NOT_FOUND, "video", taskId);
+        VideoTaskVo task = tasks.getFirst();
+
+        ModelEndpoint endpoint = requireEndpointByProfileId(task.getProfileId());
+        try {
+            VideoGenerationResponse response = modelClientRegistry.queryVideo(endpoint, taskId);
+            syncVideoTask(task, endpoint, response);
+            return response;
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("视频生成查询失败, taskId={}", taskId, ex);
+            throw remoteFailure(endpoint, ex);
+        }
+    }
+
+    /**
+     * 按配置主键取接入端点（用于视频任务查询回填模型配置）。
+     */
+    private ModelEndpoint requireEndpointByProfileId(Long profileId) {
+        ModelServiceProfileSelectDto selectDto = new ModelServiceProfileSelectDto();
+        selectDto.setId(profileId);
+        List<ModelEndpoint> endpoints = modelServiceProfileService.selectEndpoints(selectDto);
+        Asserts.notEmpty(endpoints, SystemErrorCode.RESOURCE_NOT_FOUND, "model", profileId);
+        return endpoints.getFirst();
+    }
+
+    /**
+     * 同步本地视频任务状态；completed 用条件更新，仅影响 1 行时记用量。
+     */
+    private void syncVideoTask(VideoTaskVo task, ModelEndpoint endpoint, VideoGenerationResponse response) {
+        String status = response.getStatus();
+        if (SupportConstants.VIDEO_STATUS_COMPLETED.equals(status)) {
+            VideoTaskPo entity = new VideoTaskPo();
+            entity.setId(task.getId());
+            entity.setUpdateTime(Moments.now());
+            int rows = videoTaskDao.markCompleted(entity);
+            if (rows == 1) {
+                VideoGenerationResponse.Usage usage = response.getUsage();
+                Integer completionTokens = null;
+                Integer totalTokens = null;
+                if (usage != null) {
+                    completionTokens = usage.getCompletionTokens();
+                    totalTokens = usage.getTotalTokens();
+                }
+                if (totalTokens != null || completionTokens != null) {
+                    recordUsage(endpoint, new DefaultUsage(
+                        0,
+                        Objects.requireNonNullElse(completionTokens, 0),
+                        Objects.requireNonNullElse(totalTokens, 0)
+                    ), 0);
+                }
+            }
+            return;
+        }
+        if (SupportConstants.VIDEO_STATUS_FAILED.equals(status)
+            || SupportConstants.VIDEO_STATUS_QUEUED.equals(status)
+            || SupportConstants.VIDEO_STATUS_IN_PROGRESS.equals(status)) {
+            if (Strings.equals(status, task.getStatus())) {
+                return;
+            }
+            VideoTaskPo entity = new VideoTaskPo();
+            entity.setId(task.getId());
+            entity.setStatus(status);
+            entity.setUpdateTime(Moments.now());
+            videoTaskDao.update(entity);
         }
     }
 
@@ -305,38 +489,166 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
     }
 
     /**
-     * 按模型类型与名称查询当前租户下启用中的接入端点。
+     * 按模型类型、名称与能力请求头查询当前租户下启用中的接入端点。
      * <p>
-     * 同时要求 profile 与 catalog 均为 {@link ModelStatus#ACTIVE}；未指定模型名时优先默认配置，否则取第一条；
-     * 查无结果时抛出资源不存在。
+     * 同时要求 profile 与 catalog 均为 {@link ModelStatus#ACTIVE}。
+     * 带 {@link SupportConstants#HEADER_REQUIRE} 时：指定 model 且满足能力则用之，否则在 ACTIVE LLM 中选满足能力的
+     * （优先默认），没有则 {@link NexusErrorCode#MODEL_CAPABILITY_MISSING}。
+     * 未带能力头时：未指定模型名优先默认配置，否则取第一条。
      *
      * @param modelType 模型类型（LLM / VECTOR / RERANK）
      * @param modelName 请求中的 model 标识（对应目录 model_name），为空时不限定
-     * @return 默认或首条匹配的接入端点（含 apiKey）
+     * @return 匹配的接入端点（含 apiKey）
      */
     private ModelEndpoint requireActiveEndpoint(ModelType modelType, String modelName) {
-        // 构造查询条件：精确 modelName + 仅 ACTIVE
+        List<ModelCapability> required = modelType == ModelType.LLM
+            ? ModelCapability.parseRequire(currentRequireHeader())
+            : List.of();
+
         ModelServiceProfileSelectDto selectDto = new ModelServiceProfileSelectDto();
-        if (Strings.isNotBlank(modelName)) {
+        // 有能力声明时查本机构全部 ACTIVE，再按能力筛选；否则可按 modelName 精确查
+        if (required.isEmpty() && Strings.isNotBlank(modelName)) {
             selectDto.setModelName(modelName);
         }
-
         selectDto.setModelType(modelType.name());
         selectDto.setStatus(ModelStatus.ACTIVE.name());
         selectDto.setCatalogStatus(ModelStatus.ACTIVE.name());
         selectDto.setOrganId(PrincipalContextHolder.getOrganId());
         List<ModelEndpoint> endpoints = modelServiceProfileService.selectEndpoints(selectDto);
-        // 未配置或未启用则视为资源不存在
+
+        if (!required.isEmpty()) {
+            return selectByCapabilities(endpoints, modelName, required);
+        }
+
         Asserts.notEmpty(endpoints, SystemErrorCode.RESOURCE_NOT_FOUND, "model", modelName);
         if (Strings.isNotBlank(modelName)) {
             return endpoints.getFirst();
         }
-
-        // 未指定模型：优先默认配置，没有默认则取第一条
         return endpoints.stream()
             .filter(ModelEndpoint::defaultFlag)
             .findFirst()
             .orElse(endpoints.getFirst());
+    }
+
+    /**
+     * 按能力声明选端点：指定 model 且满足则用；否则优先默认，再取第一个满足的。
+     */
+    private static ModelEndpoint selectByCapabilities(List<ModelEndpoint> endpoints, String modelName,
+                                                      List<ModelCapability> required) {
+        if (Strings.isNotBlank(modelName)) {
+            for (ModelEndpoint endpoint : endpoints) {
+                if (Strings.equals(modelName, endpoint.modelName()) && supportsAll(endpoint, required)) {
+                    return endpoint;
+                }
+            }
+        }
+        List<ModelEndpoint> capable = new ArrayList<>();
+        for (ModelEndpoint endpoint : endpoints) {
+            if (supportsAll(endpoint, required)) {
+                capable.add(endpoint);
+            }
+        }
+        if (capable.isEmpty()) {
+            String capability = required.stream().map(ModelCapability::code).collect(Collectors.joining(","));
+            throw new BusinessException(NexusErrorCode.MODEL_CAPABILITY_MISSING, capability);
+        }
+        return capable.stream()
+            .filter(ModelEndpoint::defaultFlag)
+            .findFirst()
+            .orElse(capable.getFirst());
+    }
+
+    /**
+     * 端点是否同时满足全部能力声明。
+     */
+    private static boolean supportsAll(ModelEndpoint endpoint, List<ModelCapability> required) {
+        for (ModelCapability capability : required) {
+            if (capability == ModelCapability.VISION && !Boolean.TRUE.equals(endpoint.vision())) {
+                return false;
+            }
+            if (capability == ModelCapability.VIDEO && !Boolean.TRUE.equals(endpoint.video())) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * 未声明能力时：请求含图片 / 视频而所选模型不支持则报错。
+     */
+    private static void validateInputSupport(ModelEndpoint endpoint, List<ChatMessage> messages) {
+        if (!ModelCapability.parseRequire(currentRequireHeader()).isEmpty()) {
+            return;
+        }
+        if (Collections.isEmpty(messages)) {
+            return;
+        }
+        boolean hasImage = false;
+        boolean hasVideo = false;
+        for (ChatMessage message : messages) {
+            List<ContentPart> parts = message.getParts();
+            if (Collections.isEmpty(parts)) {
+                continue;
+            }
+            for (ContentPart part : parts) {
+                if (ContentPart.TYPE_IMAGE_URL.equals(part.type())) {
+                    hasImage = true;
+                } else if (ContentPart.TYPE_VIDEO_URL.equals(part.type())) {
+                    hasVideo = true;
+                }
+            }
+        }
+        if (hasImage && !Boolean.TRUE.equals(endpoint.vision())) {
+            throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, ContentPart.TYPE_IMAGE_URL);
+        }
+        if (hasVideo && !Boolean.TRUE.equals(endpoint.video())) {
+            throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, ContentPart.TYPE_VIDEO_URL);
+        }
+    }
+
+    /**
+     * 将所选模型的合并能力写入当前响应头；值为空不写。无 HTTP 响应时忽略。
+     */
+    private void writeModelCapabilityHeaders(ModelEndpoint endpoint) {
+        HttpServletResponse response = currentResponse();
+        if (Objects.isNull(response)) {
+            return;
+        }
+        response.setHeader(SupportConstants.HEADER_MODEL, endpoint.modelName());
+        if (Objects.nonNull(endpoint.contextWindow())) {
+            response.setHeader(SupportConstants.HEADER_CONTEXT_WINDOW, String.valueOf(endpoint.contextWindow()));
+        }
+        if (Objects.nonNull(endpoint.maxTokens())) {
+            response.setHeader(SupportConstants.HEADER_MAX_TOKENS, String.valueOf(endpoint.maxTokens()));
+        }
+        if (Objects.nonNull(endpoint.vision())) {
+            response.setHeader(SupportConstants.HEADER_VISION, String.valueOf(endpoint.vision()));
+        }
+        if (Objects.nonNull(endpoint.video())) {
+            response.setHeader(SupportConstants.HEADER_VIDEO, String.valueOf(endpoint.video()));
+        }
+    }
+
+    /**
+     * @return 当前 {@link SupportConstants#HEADER_REQUIRE}；无请求上下文时为 null
+     */
+    private static @Nullable String currentRequireHeader() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (!(attrs instanceof ServletRequestAttributes servletAttrs)) {
+            return null;
+        }
+        return servletAttrs.getRequest().getHeader(SupportConstants.HEADER_REQUIRE);
+    }
+
+    /**
+     * @return 当前响应；无请求上下文时为 null
+     */
+    private static @Nullable HttpServletResponse currentResponse() {
+        RequestAttributes attrs = RequestContextHolder.getRequestAttributes();
+        if (!(attrs instanceof ServletRequestAttributes servletAttrs)) {
+            return null;
+        }
+        return servletAttrs.getResponse();
     }
 
     /**
@@ -389,21 +701,23 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
      * <p>
      * {@code usage} 为空时直接返回；落库异常只打 warn，不抛出，避免影响主调用结果。
      *
-     * @param endpoint 本次使用的接入端点
-     * @param usage    Spring AI 用量元数据，可为 null
+     * @param endpoint   本次使用的接入端点
+     * @param usage      Spring AI 用量元数据，可为 null
+     * @param imageCount 生成图片张数（非图片调用传 0）
      */
-    private void recordUsage(ModelEndpoint endpoint, Usage usage) {
+    private void recordUsage(ModelEndpoint endpoint, Usage usage, int imageCount) {
         if (Objects.isNull(usage)) {
             // 部分厂商/兼容网关可能不回 usage
             return;
         }
 
         try {
-            // 配置字段 + usage token -> 用量 DTO，再补当前租户 organId
+            // 配置字段 + usage token -> 用量 DTO，再补 imageCount 与当前租户 organId
             ModelUsageRecordConverter instance = ModelUsageRecordConverter.INSTANCE;
             ModelUsageRecordDto usageRecord = instance.fromProfileAndUsage(
                 endpoint, usage
             );
+            usageRecord.setImageCount(imageCount);
             usageRecord.setOrganId(PrincipalContextHolder.getOrganId());
             modelUsageRecordService.save(usageRecord);
         } catch (Exception ex) {

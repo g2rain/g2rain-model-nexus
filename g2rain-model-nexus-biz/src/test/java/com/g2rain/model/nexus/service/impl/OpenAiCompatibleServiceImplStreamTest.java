@@ -141,7 +141,7 @@ class OpenAiCompatibleServiceImplStreamTest {
     private void stubEndpoint() {
         ModelEndpoint endpoint = new ModelEndpoint(
             11L, 22L, "OPENAI", "openai", "https://example.com",
-            "sk-test", "gpt-test", true, 1, null, null, Map.of()
+            "sk-test", "gpt-test", true, 1, null, null, null, null, Map.of()
         );
         when(profileService.selectEndpoints(any())).thenReturn(List.of(endpoint));
         when(registry.chatModel(endpoint, true)).thenReturn(chatModel);

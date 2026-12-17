@@ -64,4 +64,9 @@ public class ModelUsageRecordPo extends BasePo {
      * 总 token 数
      */
     private Integer totalTokens;
+
+    /**
+     * 生成图片张数
+     */
+    private Integer imageCount;
 }

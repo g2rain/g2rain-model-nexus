@@ -52,6 +52,19 @@ class ModelServiceProfileConverterTest {
         assertNull(endpoint.contextWindow());
         assertNull(endpoint.maxTokens());
         assertNull(endpoint.extraBody());
+        assertNull(endpoint.vision());
+        assertNull(endpoint.video());
+    }
+
+    @Test
+    void po2endpointCopiesVisionAndVideo() {
+        ModelServiceDetailPo po = base();
+        po.setVision(Boolean.TRUE);
+        po.setVideo(Boolean.FALSE);
+
+        ModelEndpoint endpoint = converter.po2endpoint(po);
+        assertEquals(Boolean.TRUE, endpoint.vision());
+        assertEquals(Boolean.FALSE, endpoint.video());
     }
 
     private static ModelServiceDetailPo base() {

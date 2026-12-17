@@ -14,14 +14,18 @@ import com.g2rain.common.web.PrincipalContextHolder;
 import com.g2rain.model.nexus.api.OpenAiCompatibleApi;
 import com.g2rain.model.nexus.dto.ChatCompletionRequest;
 import com.g2rain.model.nexus.dto.EmbeddingsRequest;
+import com.g2rain.model.nexus.dto.ImageGenerationRequest;
 import com.g2rain.model.nexus.dto.RerankRequest;
+import com.g2rain.model.nexus.dto.VideoGenerationRequest;
 import com.g2rain.model.nexus.protocol.UpstreamException;
 import com.g2rain.model.nexus.service.OpenAiCompatibleService;
 import com.g2rain.model.nexus.support.OpenAiChatServerConverter;
 import com.g2rain.model.nexus.support.SseRelay;
 import com.g2rain.model.nexus.vo.ChatCompletionResponse;
 import com.g2rain.model.nexus.vo.EmbeddingsResponse;
+import com.g2rain.model.nexus.vo.ImageGenerationResponse;
 import com.g2rain.model.nexus.vo.RerankResponse;
+import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import jakarta.annotation.Resource;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -125,6 +129,30 @@ public class OpenAiCompatibleController implements OpenAiCompatibleApi {
     @Override
     public RerankResponse rerank(RerankRequest request) {
         return openAiCompatibleService.rerank(request);
+    }
+
+    /**
+     * 图片生成：按请求 {@code model} 路由到启用中的 IMAGE 接入配置并调用厂商。
+     */
+    @Override
+    public ImageGenerationResponse imagesGenerations(ImageGenerationRequest request) {
+        return openAiCompatibleService.generateImage(request);
+    }
+
+    /**
+     * 视频生成提交：按请求 {@code model} 路由到启用中的 VIDEO 接入配置并提交任务。
+     */
+    @Override
+    public VideoGenerationResponse createVideo(VideoGenerationRequest request) {
+        return openAiCompatibleService.submitVideo(request);
+    }
+
+    /**
+     * 视频生成查询：按厂商任务 ID 查本地任务与上游状态。
+     */
+    @Override
+    public VideoGenerationResponse getVideo(String id) {
+        return openAiCompatibleService.queryVideo(id);
     }
 
     /**

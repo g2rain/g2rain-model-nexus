@@ -66,6 +66,7 @@ public interface ModelUsageRecordConverter {
     @Mapping(target = "createTime", ignore = true)
     @Mapping(target = "updateTime", ignore = true)
     @Mapping(target = "organId", ignore = true)
+    @Mapping(target = "imageCount", constant = "0")
     @Mapping(target = "profileId", source = "endpoint.profileId")
     @Mapping(target = "catalogId", source = "endpoint.catalogId")
     @Mapping(target = "provider", source = "endpoint.provider")

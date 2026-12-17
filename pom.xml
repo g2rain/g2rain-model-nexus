@@ -84,6 +84,7 @@
         <spring.cloud.version>2026.0.0</spring.cloud.version>
         <spring.alibaba.nacos.version>2025.1.0.0</spring.alibaba.nacos.version>
         <spring.ai.version>2.1.0</spring.ai.version>
+        <volcengine.ark.runtime.version>2.0.43</volcengine.ark.runtime.version>
         <mybatis.version>4.1.0</mybatis.version>
         <mysql.version>26.10.0</mysql.version>
         <mapstruct.version>1.6.3</mapstruct.version>
@@ -137,6 +138,11 @@
                 <version>${spring.ai.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
+            </dependency>
+            <dependency>
+                <groupId>com.volcengine</groupId>
+                <artifactId>volcengine-java-sdk-ark-runtime</artifactId>
+                <version>${volcengine.ark.runtime.version}</version>
             </dependency>
             <dependency>
                 <groupId>com.mysql</groupId>

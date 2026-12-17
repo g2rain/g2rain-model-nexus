@@ -3,9 +3,13 @@ package com.g2rain.model.nexus.protocol;
 
 import com.g2rain.common.utils.Asserts;
 import com.g2rain.model.nexus.config.UpstreamProperties;
+import com.g2rain.model.nexus.dto.ImageGenerationRequest;
+import com.g2rain.model.nexus.dto.VideoGenerationRequest;
 import com.g2rain.model.nexus.enums.ModelProtocol;
 import com.g2rain.model.nexus.enums.ModelType;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
+import com.g2rain.model.nexus.vo.ImageGenerationResponse;
+import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.github.benmanes.caffeine.cache.RemovalCause;
@@ -16,6 +20,7 @@ import org.springframework.boot.context.properties.EnableConfigurationProperties
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
@@ -23,11 +28,11 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * {@link ModelClient} 注册与路由中心，并缓存上游模型客户端。
+ * {@link ModelClient} / {@link ImageGenerator} / {@link VideoGenerator} 注册与路由中心，并缓存上游客户端。
  * <p>
- * Spring 启动时注入容器中全部 {@link ModelClient} Bean，按
- * {@link ModelClient#protocol()} 建立 {@code Map}；业务侧通过
- * {@link #chatModel} / {@link #embeddingModel} / {@link #rerankModel} 取缓存实例。
+ * Spring 启动时注入容器中全部实现，按协议建立 {@code Map}；业务侧通过
+ * {@link #chatModel} / {@link #embeddingModel} / {@link #rerankModel} /
+ * {@link #generateImage} / {@link #submitVideo} / {@link #queryVideo} 取缓存实例并调用。
  * <p>
  * 若同一协议存在多个实现，后者覆盖前者（{@code (a, b) -> b}）。
  *
@@ -40,9 +45,19 @@ import java.util.stream.Collectors;
 public class ModelClientRegistry {
 
     /**
-     * 协议 -> 客户端实现；构造时一次性构建，运行期只读。
+     * 协议 -> 对话/向量/重排客户端实现；构造时一次性构建，运行期只读。
      */
     private final Map<ModelProtocol, ModelClient> clientsByProtocol;
+
+    /**
+     * 协议 -> 图片生成器。
+     */
+    private final Map<ModelProtocol, ImageGenerator<?>> imageGeneratorsByProtocol;
+
+    /**
+     * 协议 -> 视频生成器。
+     */
+    private final Map<ModelProtocol, VideoGenerator<?>> videoGeneratorsByProtocol;
 
     /**
      * 上游超时配置：非流式用 {@code callTimeout}，流式用 {@link Duration#ZERO}。
@@ -55,15 +70,30 @@ public class ModelClientRegistry {
     private final Cache<CacheKey, ClientHandle<?>> cache;
 
     /**
-     * 收集全部 {@link ModelClient} 并按协议建索引，同时初始化 Caffeine 缓存。
+     * 收集全部协议客户端与媒体生成器并按协议建索引，同时初始化 Caffeine 缓存。
      *
-     * @param clients            Spring 注入的全部协议客户端实现（OpenAI / Anthropic / Gemini 等）
+     * @param clients            Spring 注入的全部协议客户端实现
+     * @param imageGenerators    Spring 注入的全部图片生成器
+     * @param videoGenerators    Spring 注入的全部视频生成器
      * @param upstreamProperties 上游超时与缓存配置
      */
-    public ModelClientRegistry(List<ModelClient> clients, UpstreamProperties upstreamProperties) {
+    public ModelClientRegistry(List<ModelClient> clients,
+                               List<ImageGenerator<?>> imageGenerators,
+                               List<VideoGenerator<?>> videoGenerators,
+                               UpstreamProperties upstreamProperties) {
         this.clientsByProtocol = clients.stream().collect(Collectors.toMap(
             ModelClient::protocol, Function.identity(), (_, b) -> b)
         );
+        Map<ModelProtocol, ImageGenerator<?>> imageByProtocol = new HashMap<>();
+        for (ImageGenerator<?> generator : imageGenerators) {
+            imageByProtocol.put(generator.protocol(), generator);
+        }
+        this.imageGeneratorsByProtocol = imageByProtocol;
+        Map<ModelProtocol, VideoGenerator<?>> videoByProtocol = new HashMap<>();
+        for (VideoGenerator<?> generator : videoGenerators) {
+            videoByProtocol.put(generator.protocol(), generator);
+        }
+        this.videoGeneratorsByProtocol = videoByProtocol;
         this.upstreamProperties = upstreamProperties;
         UpstreamProperties.Cache cacheCfg = upstreamProperties.getCache();
         this.cache = Caffeine.newBuilder()
@@ -120,6 +150,75 @@ public class ModelClientRegistry {
     }
 
     /**
+     * 按端点协议生成图片。
+     *
+     * @param endpoint 接入端点
+     * @param request  图片生成请求
+     * @return 图片生成响应
+     */
+    public ImageGenerationResponse generateImage(ModelEndpoint endpoint, ImageGenerationRequest request) {
+        return generateImage(requireImageGenerator(endpoint.protocol()), endpoint, request);
+    }
+
+    /**
+     * 按端点协议提交视频生成任务。
+     *
+     * @param endpoint 接入端点
+     * @param request  视频生成请求
+     * @return 含厂商任务 ID 与状态的响应
+     */
+    public VideoGenerationResponse submitVideo(ModelEndpoint endpoint, VideoGenerationRequest request) {
+        return submitVideo(requireVideoGenerator(endpoint.protocol()), endpoint, request);
+    }
+
+    /**
+     * 按端点协议查询视频生成任务。
+     *
+     * @param endpoint 接入端点
+     * @param taskId   厂商任务 ID
+     * @return 最新状态响应
+     */
+    public VideoGenerationResponse queryVideo(ModelEndpoint endpoint, String taskId) {
+        return queryVideo(requireVideoGenerator(endpoint.protocol()), endpoint, taskId);
+    }
+
+    /**
+     * 用具体客户端类型 {@code C} 生成图片，避免原始类型。
+     */
+    private <C> ImageGenerationResponse generateImage(ImageGenerator<C> generator,
+                                                      ModelEndpoint endpoint,
+                                                      ImageGenerationRequest request) {
+        Duration timeout = upstreamProperties.getCallTimeout();
+        CacheKey key = new CacheKey(endpoint.catalogId(), endpoint.version(), ModelType.IMAGE, false);
+        C client = cached(key, () -> generator.createClient(endpoint, timeout));
+        return generator.generate(client, endpoint, request);
+    }
+
+    /**
+     * 用具体客户端类型 {@code C} 提交视频任务，避免原始类型。
+     */
+    private <C> VideoGenerationResponse submitVideo(VideoGenerator<C> generator,
+                                                    ModelEndpoint endpoint,
+                                                    VideoGenerationRequest request) {
+        Duration timeout = upstreamProperties.getCallTimeout();
+        CacheKey key = new CacheKey(endpoint.catalogId(), endpoint.version(), ModelType.VIDEO, false);
+        C client = cached(key, () -> generator.createClient(endpoint, timeout));
+        return generator.submit(client, endpoint, request);
+    }
+
+    /**
+     * 用具体客户端类型 {@code C} 查询视频任务，避免原始类型。
+     */
+    private <C> VideoGenerationResponse queryVideo(VideoGenerator<C> generator,
+                                                   ModelEndpoint endpoint,
+                                                   String taskId) {
+        Duration timeout = upstreamProperties.getCallTimeout();
+        CacheKey key = new CacheKey(endpoint.catalogId(), endpoint.version(), ModelType.VIDEO, false);
+        C client = cached(key, () -> generator.createClient(endpoint, timeout));
+        return generator.query(client, endpoint, taskId);
+    }
+
+    /**
      * 按缓存键取模型；未命中时由 {@code creator} 创建并放入缓存。
      */
     @SuppressWarnings("unchecked")
@@ -147,6 +246,28 @@ public class ModelClientRegistry {
 
         // 第三步：返回可用客户端
         return client;
+    }
+
+    /**
+     * 按协议取图片生成器；未注册时抛 {@link NexusErrorCode#IMAGE_UNSUPPORTED}。
+     */
+    private ImageGenerator<?> requireImageGenerator(String protocol) {
+        ModelProtocol modelProtocol = ModelProtocol.nameOf(protocol);
+        Asserts.notNull(modelProtocol, NexusErrorCode.IMAGE_UNSUPPORTED, protocol);
+        ImageGenerator<?> generator = imageGeneratorsByProtocol.get(modelProtocol);
+        Asserts.notNull(generator, NexusErrorCode.IMAGE_UNSUPPORTED, protocol);
+        return generator;
+    }
+
+    /**
+     * 按协议取视频生成器；未注册时抛 {@link NexusErrorCode#VIDEO_UNSUPPORTED}。
+     */
+    private VideoGenerator<?> requireVideoGenerator(String protocol) {
+        ModelProtocol modelProtocol = ModelProtocol.nameOf(protocol);
+        Asserts.notNull(modelProtocol, NexusErrorCode.VIDEO_UNSUPPORTED, protocol);
+        VideoGenerator<?> generator = videoGeneratorsByProtocol.get(modelProtocol);
+        Asserts.notNull(generator, NexusErrorCode.VIDEO_UNSUPPORTED, protocol);
+        return generator;
     }
 
     /**

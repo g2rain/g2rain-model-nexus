@@ -57,7 +57,7 @@ class OpenAiCompatibleServiceImplChatTest {
     void chatPassesOptionsAndRecordsUsage() {
         ModelEndpoint endpoint = new ModelEndpoint(
             11L, 22L, "OPENAI", "openai", "https://example.com",
-            "sk-test", "gpt-test", true, 1, null, 256, Map.of("from_endpoint", true)
+            "sk-test", "gpt-test", true, 1, null, 256, null, null, Map.of("from_endpoint", true)
         );
         when(profileService.selectEndpoints(any())).thenReturn(List.of(endpoint));
         when(registry.chatModel(endpoint, false)).thenReturn(chatModel);

@@ -24,7 +24,6 @@ import com.g2rain.model.nexus.enums.ResourceType;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
 import com.g2rain.model.nexus.service.ModelServiceCatalogService;
 import com.g2rain.model.nexus.service.ModelServiceProfileService;
-import com.g2rain.model.nexus.vo.ModelCapabilityVo;
 import com.g2rain.model.nexus.vo.ModelServiceDetailVO;
 import com.g2rain.model.nexus.vo.ModelServiceOptionVo;
 import com.g2rain.mybatis.pagination.PageContext;
@@ -91,18 +90,6 @@ public class ModelServiceProfileServiceImpl implements ModelServiceProfileServic
         return modelServiceProfileDao.selectOptionsList(selectDto)
             .stream()
             .map(ModelServiceProfileConverter.INSTANCE::po2option)
-            .toList();
-    }
-
-    @Override
-    public List<ModelCapabilityVo> selectCapabilities() {
-        ModelServiceProfileSelectDto selectDto = new ModelServiceProfileSelectDto();
-        selectDto.setModelType(ModelType.LLM.name());
-        selectDto.setStatus(ModelStatus.ACTIVE.name());
-        selectDto.setCatalogStatus(ModelStatus.ACTIVE.name());
-        return modelServiceProfileDao.selectList(selectDto)
-            .stream()
-            .map(ModelServiceProfileConverter.INSTANCE::po2capability)
             .toList();
     }
 

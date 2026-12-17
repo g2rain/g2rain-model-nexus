@@ -23,7 +23,10 @@ public enum ModelProtocol {
     ANTHROPIC,
 
     @Schema(description = "Gemini API")
-    GEMINI;
+    GEMINI,
+
+    @Schema(description = "火山方舟协议")
+    ARK;
 
     /**
      * 按枚举名解析协议（忽略大小写）；空白或无法识别返回 null。

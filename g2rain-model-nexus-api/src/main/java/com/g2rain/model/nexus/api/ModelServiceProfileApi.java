@@ -4,7 +4,6 @@ import com.g2rain.common.model.PageData;
 import com.g2rain.common.model.PageSelectListDto;
 import com.g2rain.common.model.Result;
 import com.g2rain.model.nexus.dto.ModelServiceProfileSelectDto;
-import com.g2rain.model.nexus.vo.ModelCapabilityVo;
 import com.g2rain.model.nexus.vo.ModelServiceDetailVO;
 import com.g2rain.model.nexus.vo.ModelServiceOptionVo;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,15 +39,6 @@ public interface ModelServiceProfileApi {
     @GetExchange("/options")
     @Operation(summary = "查询 ACTIVE 模型下拉选项", description = "按租户隔离查询 ACTIVE 配置，仅返回 id 与 modelName")
     Result<List<ModelServiceOptionVo>> selectActiveOptions();
-
-    /**
-     * 当前机构可用 LLM 的能力与合并后的可调默认。
-     *
-     * @return 能力列表
-     */
-    @GetExchange("/capabilities")
-    @Operation(summary = "查询可用 LLM 能力", description = "配置与目录均 ACTIVE 的 LLM；contextWindow / maxTokens 为合并结果")
-    Result<List<ModelCapabilityVo>> selectCapabilities();
 
     /**
      * 根据条件分页查询

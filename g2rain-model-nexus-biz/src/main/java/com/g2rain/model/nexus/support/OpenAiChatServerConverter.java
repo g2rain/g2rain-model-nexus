@@ -1,19 +1,21 @@
 package com.g2rain.model.nexus.support;
 
 
-import lombok.extern.slf4j.Slf4j;
+import com.g2rain.common.exception.BusinessException;
 import com.g2rain.common.json.JsonCodec;
 import com.g2rain.common.json.JsonCodecFactory;
 import com.g2rain.common.utils.Collections;
 import com.g2rain.common.utils.Strings;
 import com.g2rain.model.nexus.enums.MessageRole;
+import com.g2rain.model.nexus.enums.NexusErrorCode;
 import com.g2rain.model.nexus.schema.ChatCompletionChoice;
 import com.g2rain.model.nexus.schema.ChatCompletionUsage;
 import com.g2rain.model.nexus.schema.ChatMessage;
 import com.g2rain.model.nexus.schema.ChatTool;
-import com.g2rain.model.nexus.schema.ChatToolCall;
 import com.g2rain.model.nexus.schema.ChatToolFunction;
+import com.g2rain.model.nexus.schema.ContentPart;
 import com.g2rain.model.nexus.vo.ChatCompletionResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
@@ -25,9 +27,12 @@ import org.springframework.ai.chat.metadata.Usage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.content.Media;
 import org.springframework.ai.tool.ToolCallback;
+import org.springframework.util.MimeType;
 
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -51,6 +56,16 @@ public final class OpenAiChatServerConverter {
      * JSON 编解码器，用于 schema 对象与字符串互转。
      */
     private static final JsonCodec JSON = JsonCodecFactory.instance();
+
+    /**
+     * 图片 data URL 前缀。
+     */
+    private static final String DATA_URL_PREFIX = "data:";
+
+    /**
+     * data URL 中的 base64 编码标记。
+     */
+    private static final String DATA_URL_BASE64 = "base64";
 
     /**
      * 禁止实例化。
@@ -325,9 +340,73 @@ public final class OpenAiChatServerConverter {
                         OpenAiChatConvertSupport.nullToEmpty(message.getContent()))))
                     .build());
             }
-            // user：普通用户输入
-            case USER -> List.of(new UserMessage(OpenAiChatConvertSupport.nullToEmpty(message.getContent())));
+            // user：普通用户输入；有媒体块时挂 Spring AI Media
+            case USER -> List.of(toUserMessage(message));
         };
+    }
+
+    /**
+     * user 消息 → {@link UserMessage}；图片只收 data URL，视频地址原样传给 {@link Media}。
+     */
+    private static UserMessage toUserMessage(ChatMessage message) {
+        String text = OpenAiChatConvertSupport.nullToEmpty(message.getContent());
+        List<ContentPart> parts = message.getParts();
+        if (Collections.isEmpty(parts)) {
+            return new UserMessage(text);
+        }
+        List<Media> media = new ArrayList<>(parts.size());
+        for (ContentPart part : parts) {
+            media.add(toMedia(part));
+        }
+        return UserMessage.builder().text(text).media(media).build();
+    }
+
+    /**
+     * 内容块 → Spring AI {@link Media}。
+     */
+    private static Media toMedia(ContentPart part) {
+        if (ContentPart.TYPE_IMAGE_URL.equals(part.type())) {
+            return parseImageDataUrl(part.url());
+        }
+        if (ContentPart.TYPE_VIDEO_URL.equals(part.type())) {
+            String url = part.url();
+            if (Strings.isBlank(url)) {
+                throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, ContentPart.TYPE_VIDEO_URL);
+            }
+            return Media.builder()
+                .mimeType(Media.Format.VIDEO_MP4)
+                .data(url)
+                .build();
+        }
+        throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, part.type());
+    }
+
+    /**
+     * 解析 {@code data:<mime>;base64,...} 为字节与 MIME；其它格式报 {@link NexusErrorCode#MODEL_INPUT_UNSUPPORTED}。
+     */
+    private static Media parseImageDataUrl(String url) {
+        if (Strings.isBlank(url) || !url.startsWith(DATA_URL_PREFIX)) {
+            throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, ContentPart.TYPE_IMAGE_URL);
+        }
+        int semi = url.indexOf(';');
+        int comma = url.indexOf(',');
+        if (semi < DATA_URL_PREFIX.length() || comma < 0 || comma <= semi) {
+            throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, ContentPart.TYPE_IMAGE_URL);
+        }
+        String mime = url.substring(DATA_URL_PREFIX.length(), semi);
+        String encoding = url.substring(semi + 1, comma);
+        if (!DATA_URL_BASE64.equalsIgnoreCase(encoding) || Strings.isBlank(mime)) {
+            throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, ContentPart.TYPE_IMAGE_URL);
+        }
+        try {
+            byte[] bytes = Base64.getDecoder().decode(url.substring(comma + 1));
+            return Media.builder()
+                .mimeType(MimeType.valueOf(mime))
+                .data(bytes)
+                .build();
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException(NexusErrorCode.MODEL_INPUT_UNSUPPORTED, ContentPart.TYPE_IMAGE_URL);
+        }
     }
 
     /**

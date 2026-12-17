@@ -20,10 +20,13 @@ import java.util.Map;
  * @param version       目录版本号（客户端缓存键）
  * @param contextWindow 上下文窗口（配置优先，其次目录）
  * @param maxTokens     最大输出 token（配置优先，其次目录）
+ * @param vision        是否支持图片输入（目录）
+ * @param video         是否支持视频输入（目录）
  * @param extraBody     附加参数（目录与配置按顶层 key 合并，配置覆盖）
  */
 public record ModelEndpoint(Long profileId, Long catalogId, String protocol, String provider, String baseUrl,
                             String apiKey, String modelName, boolean defaultFlag,
                             int version, @Nullable Integer contextWindow, @Nullable Integer maxTokens,
+                            @Nullable Boolean vision, @Nullable Boolean video,
                             @Nullable Map<String, Object> extraBody) {
 }

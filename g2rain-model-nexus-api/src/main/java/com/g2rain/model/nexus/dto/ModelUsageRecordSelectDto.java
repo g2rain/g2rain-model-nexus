@@ -75,4 +75,10 @@ public class ModelUsageRecordSelectDto extends BaseSelectListDto {
      */
     @Schema(description = "总 token 数")
     private Integer totalTokens;
+
+    /**
+     * 生成图片张数
+     */
+    @Schema(description = "生成图片张数")
+    private Integer imageCount;
 }

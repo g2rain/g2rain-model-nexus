@@ -132,7 +132,7 @@ class ModelClientChatOptionsTest {
     private static ModelEndpoint endpoint(Integer maxTokens, Map<String, Object> extraBody) {
         return new ModelEndpoint(
             1L, 2L, "OPENAI", "openai", "https://example.com",
-            "sk-test", "gpt-test", true, 1, null, maxTokens, extraBody
+            "sk-test", "gpt-test", true, 1, null, maxTokens, null, null, extraBody
         );
     }
 

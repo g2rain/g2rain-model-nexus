@@ -2,10 +2,11 @@ package com.g2rain.model.nexus.enums;
 
 
 /**
- * 模型能力类型：对话（LLM）、向量（VECTOR）或重排序（RERANK）。
+ * 模型能力类型：对话（LLM）、向量（VECTOR）、重排序（RERANK）、图片（IMAGE）或视频（VIDEO）。
  * <p>
  * 用于按请求路径筛选启用中的接入明细
- * （chat 查 LLM，embeddings 查 VECTOR，rerank 查 RERANK）。
+ * （chat 查 LLM，embeddings 查 VECTOR，rerank 查 RERANK，
+ * 图片生成查 IMAGE，视频生成查 VIDEO）。
  *
  * @author alpha
  * @since 2026/8/1
@@ -24,5 +25,15 @@ public enum ModelType {
     /**
      * 文档重排序模型。
      */
-    RERANK
+    RERANK,
+
+    /**
+     * 图片生成模型。
+     */
+    IMAGE,
+
+    /**
+     * 视频生成模型。
+     */
+    VIDEO
 }

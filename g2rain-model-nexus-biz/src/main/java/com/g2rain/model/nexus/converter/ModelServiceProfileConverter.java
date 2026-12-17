@@ -5,7 +5,6 @@ import com.g2rain.model.nexus.dao.po.ModelServiceDetailPo;
 import com.g2rain.model.nexus.dao.po.ModelServiceProfilePo;
 import com.g2rain.model.nexus.dto.ModelServiceProfileDto;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
-import com.g2rain.model.nexus.vo.ModelCapabilityVo;
 import com.g2rain.model.nexus.vo.ModelServiceDetailVO;
 import com.g2rain.model.nexus.vo.ModelServiceOptionVo;
 import com.g2rain.model.nexus.vo.ModelServiceProfileVo;
@@ -75,27 +74,10 @@ public interface ModelServiceProfileConverter {
             Objects.requireNonNullElse(po.getCatalogVersion(), 0),
             firstNonNull(po.getContextWindow(), po.getCatalogContextWindow()),
             firstNonNull(po.getMaxTokens(), po.getCatalogMaxTokens()),
+            po.getVision(),
+            po.getVideo(),
             extraBody
         );
-    }
-
-    /**
-     * DetailPo → 能力视图（可调默认已合并）。
-     */
-    default ModelCapabilityVo po2capability(ModelServiceDetailPo po) {
-        if (Objects.isNull(po)) {
-            return null;
-        }
-        ModelCapabilityVo vo = new ModelCapabilityVo();
-        vo.setModelName(po.getModelName());
-        vo.setDefaultFlag(po.getDefaultFlag());
-        vo.setVision(po.getVision());
-        vo.setVideo(po.getVideo());
-        vo.setToolCalling(po.getToolCalling());
-        vo.setReasoning(po.getReasoning());
-        vo.setContextWindow(firstNonNull(po.getContextWindow(), po.getCatalogContextWindow()));
-        vo.setMaxTokens(firstNonNull(po.getMaxTokens(), po.getCatalogMaxTokens()));
-        return vo;
     }
 
     /**

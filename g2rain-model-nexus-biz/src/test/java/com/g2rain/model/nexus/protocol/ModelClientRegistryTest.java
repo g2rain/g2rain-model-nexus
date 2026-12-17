@@ -46,7 +46,7 @@ class ModelClientRegistryTest {
             return new ClientHandle<>(chatModel, releases::incrementAndGet);
         });
 
-        registry = new ModelClientRegistry(List.of(modelClient), properties);
+        registry = new ModelClientRegistry(List.of(modelClient), List.of(), List.of(), properties);
     }
 
     @Test
@@ -86,7 +86,7 @@ class ModelClientRegistryTest {
     @DisplayName("淘汰时调用 release")
     void evictionCallsRelease() {
         properties.getCache().setMaxSize(1);
-        registry = new ModelClientRegistry(List.of(modelClient), properties);
+        registry = new ModelClientRegistry(List.of(modelClient), List.of(), List.of(), properties);
 
         registry.chatModel(endpoint(1L, 1), false);
         registry.chatModel(endpoint(2L, 1), false);
@@ -105,7 +105,7 @@ class ModelClientRegistryTest {
             });
         });
         properties.getCache().setMaxSize(1);
-        registry = new ModelClientRegistry(List.of(modelClient), properties);
+        registry = new ModelClientRegistry(List.of(modelClient), List.of(), List.of(), properties);
 
         registry.chatModel(endpoint(1L, 1), false);
         assertDoesNotThrow(() -> {
@@ -118,7 +118,7 @@ class ModelClientRegistryTest {
     private static ModelEndpoint endpoint(long catalogId, int version) {
         return new ModelEndpoint(
             1L, catalogId, "OPENAI", "openai", "https://example.com",
-            "sk-test", "gpt-test", true, version, null, null, null
+            "sk-test", "gpt-test", true, version, null, null, null, null, null
         );
     }
 }

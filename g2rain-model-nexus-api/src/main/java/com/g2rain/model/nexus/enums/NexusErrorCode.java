@@ -52,6 +52,18 @@ public enum NexusErrorCode implements ErrorCode {
     @Schema(description = "输入超过模型上下文长度")
     UPSTREAM_CONTEXT_OVERFLOW("model_nexus.40012", ErrorKind.INVALID_ARGUMENT, "模型服务 {0:provider} 拒绝了请求：输入超过了模型的上下文长度。{1:message}"),
 
+    @Schema(description = "没有可用的支持所需能力的模型")
+    MODEL_CAPABILITY_MISSING("model_nexus.40013", ErrorKind.FAILED_PRECONDITION, "没有可用的支持 {0:capability} 的模型"),
+
+    @Schema(description = "所选模型不支持该输入")
+    MODEL_INPUT_UNSUPPORTED("model_nexus.40014", ErrorKind.FAILED_PRECONDITION, "模型不支持该输入：{0:input}"),
+
+    @Schema(description = "协议不支持图片生成")
+    IMAGE_UNSUPPORTED("model_nexus.40015", ErrorKind.FAILED_PRECONDITION, "协议 [{0:protocol}] 不支持图片生成"),
+
+    @Schema(description = "协议不支持视频生成")
+    VIDEO_UNSUPPORTED("model_nexus.40016", ErrorKind.FAILED_PRECONDITION, "协议 [{0:protocol}] 不支持视频生成"),
+
     @Schema(description = "模型服务认证失败")
     UPSTREAM_AUTH("model_nexus.40101", ErrorKind.UNAUTHENTICATED, "模型服务 {0:provider} 认证失败，请检查模型配置中的访问密钥：{1:message}"),
 
