@@ -99,7 +99,8 @@ public class GoogleGenAiModelClient implements ModelClient {
      */
     @Override
     public ChatOptions chatOptions(ModelEndpoint endpoint, ChatCompletionRequest request) {
-        GoogleGenAiChatOptions.Builder builder = GoogleGenAiChatOptions.builder();
+        // 本次请求的 options 会覆盖 ChatModel 的缺省 options，必须带上模型名，否则 SDK 用自己的缺省模型
+        GoogleGenAiChatOptions.Builder builder = GoogleGenAiChatOptions.builder().model(endpoint.modelName());
         if (Objects.nonNull(request.getTemperature())) {
             builder.temperature(request.getTemperature());
         }

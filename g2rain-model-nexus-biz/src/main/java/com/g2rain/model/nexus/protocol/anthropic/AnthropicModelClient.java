@@ -125,7 +125,8 @@ public class AnthropicModelClient implements ModelClient {
      */
     @Override
     public ChatOptions chatOptions(ModelEndpoint endpoint, ChatCompletionRequest request) {
-        AnthropicChatOptions.Builder builder = AnthropicChatOptions.builder();
+        // 本次请求的 options 会覆盖 ChatModel 的缺省 options，必须带上模型名，否则 SDK 用自己的缺省模型
+        AnthropicChatOptions.Builder builder = AnthropicChatOptions.builder().model(Model.of(endpoint.modelName()));
         // Anthropic API 2026-10-21 起拒绝采样参数，Spring AI 已 @Deprecated
         if (Objects.nonNull(request.getTemperature()) || Objects.nonNull(request.getTopP())) {
             log.warn("上游协议 {} 不支持 temperature/top_p，已丢弃", protocol().name());

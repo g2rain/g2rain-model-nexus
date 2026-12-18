@@ -145,7 +145,8 @@ public class OpenAiModelClient implements ModelClient {
      */
     @Override
     public ChatOptions chatOptions(ModelEndpoint endpoint, ChatCompletionRequest request) {
-        OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder();
+        // 本次请求的 options 会覆盖 ChatModel 的缺省 options，必须带上模型名，否则 SDK 用自己的缺省模型
+        OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder().model(endpoint.modelName());
         if (Objects.nonNull(request.getTemperature())) {
             builder.temperature(request.getTemperature());
         }
