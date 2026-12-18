@@ -9,6 +9,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.StringJoiner;
 
 /**
  * 模型多模态能力。
@@ -24,6 +25,11 @@ public enum ModelCapability {
 
     @Schema(description = "视频输入")
     VIDEO("video");
+
+    /**
+     * {@link SupportConstants#HEADER_REQUIRE} 取值中多个能力的分隔符。
+     */
+    private static final String REQUIRE_DELIMITER = ",";
 
     private final String code;
 
@@ -66,7 +72,7 @@ public enum ModelCapability {
         }
 
         List<ModelCapability> list = new ArrayList<>();
-        String[] tokens = raw.split(",");
+        String[] tokens = raw.split(REQUIRE_DELIMITER);
         for (String token : tokens) {
             ModelCapability capability = ofCode(token);
             if (Objects.nonNull(capability) && !list.contains(capability)) {
@@ -74,5 +80,20 @@ public enum ModelCapability {
             }
         }
         return list;
+    }
+
+    /**
+     * 能力列表 → {@link SupportConstants#HEADER_REQUIRE} 取值，与 {@link #parseRequire} 对称。
+     * <p>例：{@code [VISION, VIDEO]} → {@code "vision,video"}。</p>
+     *
+     * @param capabilities 能力列表；不能为空
+     * @return 逗号分隔的能力码
+     */
+    public static String joinRequire(List<ModelCapability> capabilities) {
+        StringJoiner joiner = new StringJoiner(REQUIRE_DELIMITER);
+        for (ModelCapability capability : capabilities) {
+            joiner.add(capability.code);
+        }
+        return joiner.toString();
     }
 }
