@@ -3,6 +3,8 @@ package com.g2rain.model.nexus.protocol;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
 import com.google.genai.errors.ApiException;
 import com.openai.errors.OpenAIInvalidDataException;
+import com.volcengine.ark.runtime.exception.ArkAPIError;
+import com.volcengine.ark.runtime.exception.ArkHttpException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -83,6 +85,19 @@ class UpstreamExceptionTest {
         assertNotNull(upstream);
         assertEquals(NexusErrorCode.UPSTREAM_NOT_FOUND.code(), upstream.getErrorCode());
         assertEquals("NOT_FOUND", upstream.getUpstreamCode());
+    }
+
+    @Test
+    @DisplayName("方舟 400 InvalidParameter 归入 UPSTREAM_REJECTED")
+    void arkInvalidParameterUsesRejected() {
+        ArkAPIError.ArkErrorDetails details =
+            new ArkAPIError.ArkErrorDetails("不支持 3 秒时长", null, null, "InvalidParameter");
+        ArkHttpException ex = new ArkHttpException(new ArkAPIError(details), null, 400, "req-1");
+        UpstreamException upstream = UpstreamException.of(ex, "ark");
+
+        assertNotNull(upstream);
+        assertEquals(NexusErrorCode.UPSTREAM_REJECTED.code(), upstream.getErrorCode());
+        assertEquals("InvalidParameter", upstream.getUpstreamCode());
     }
 
     private static void assertKind(int status, String code, NexusErrorCode expected) {

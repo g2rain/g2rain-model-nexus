@@ -11,6 +11,7 @@ import com.g2rain.model.nexus.protocol.openai.UpstreamTrace;
 import com.google.genai.errors.ApiException;
 import com.openai.errors.OpenAIInvalidDataException;
 import com.openai.errors.OpenAIServiceException;
+import com.volcengine.ark.runtime.exception.ArkHttpException;
 import lombok.Getter;
 import org.jspecify.annotations.Nullable;
 import org.springframework.web.client.RestClientResponseException;
@@ -30,7 +31,7 @@ import java.util.regex.Pattern;
  * <p>例：OpenAI 返回 400、code=context_length_exceeded → {@code UPSTREAM_CONTEXT_OVERFLOW}，
  * {@link #getUpstreamCode()} 为 {@code context_length_exceeded}。</p>
  *
- * <p>由 {@link #of(Throwable, String)} 沿异常链识别 OpenAI / Anthropic / Gemini SDK、
+ * <p>由 {@link #of(Throwable, String)} 沿异常链识别 OpenAI / Anthropic / Gemini / 方舟 SDK、
  * RestClient（Rerank）、上游响应体不合规与超时异常；识别不了的仍按平台 {@code REMOTE_SERVICE_ERROR} 处理。</p>
  */
 @Getter
@@ -109,6 +110,10 @@ public class UpstreamException extends BusinessException {
                 case ApiException e -> {
                     // Gemini：code() 是 HTTP 状态码，status() 是厂商状态串
                     return recognized(e.code(), e.status(), clean(e.message()), provider, ex);
+                }
+                case ArkHttpException e -> {
+                    // 方舟：statusCode / code 为字段；getMessage() 覆盖为 toString，内含原文
+                    return recognized(e.statusCode, e.code, clean(e.getMessage()), provider, ex);
                 }
                 case RestClientResponseException e -> {
                     Map<?, ?> body = bodyOf(() -> JSON.str2map(e.getResponseBodyAsString()));
