@@ -6,6 +6,7 @@ import com.g2rain.common.utils.Strings;
 import com.g2rain.model.nexus.dto.ImageGenerationRequest;
 import com.g2rain.model.nexus.dto.VideoGenerationRequest;
 import com.g2rain.model.nexus.enums.ModelProtocol;
+import com.g2rain.model.nexus.enums.VideoImageRole;
 import com.g2rain.model.nexus.protocol.ClientHandle;
 import com.g2rain.model.nexus.protocol.ImageGenerator;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
@@ -41,6 +42,12 @@ import java.util.Objects;
 public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerator<ArkService> {
 
     private static final String CONTENT_TYPE_TEXT = "text";
+
+    private static final String CONTENT_TYPE_IMAGE_URL = "image_url";
+
+    private static final String IMAGE_ROLE_FIRST_FRAME = "first_frame";
+
+    private static final String IMAGE_ROLE_REFERENCE = "reference_image";
 
     /**
      * {@inheritDoc}
@@ -79,6 +86,9 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
         if (Strings.isNotBlank(request.getSize())) {
             builder.size(request.getSize());
         }
+        if (Collections.isNotEmpty(request.getImages())) {
+            builder.image(request.getImages());
+        }
         Integer n = request.getN();
         if (Objects.nonNull(n) && n > 1) {
             GenerateImagesRequest.SequentialImageGenerationOptions options =
@@ -97,13 +107,27 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
      */
     @Override
     public VideoGenerationResponse submit(ArkService client, ModelEndpoint endpoint, VideoGenerationRequest request) {
-        CreateContentGenerationTaskRequest.Content text = CreateContentGenerationTaskRequest.Content.builder()
+        List<CreateContentGenerationTaskRequest.Content> contents = new ArrayList<>();
+        contents.add(CreateContentGenerationTaskRequest.Content.builder()
             .type(CONTENT_TYPE_TEXT)
             .text(request.getPrompt())
-            .build();
+            .build());
+        String mappedRole = mapImageRole(request.getImageRole());
+        if (Collections.isNotEmpty(request.getImages())) {
+            for (String image : request.getImages()) {
+                CreateContentGenerationTaskRequest.Content.Builder imageContent =
+                    CreateContentGenerationTaskRequest.Content.builder()
+                        .type(CONTENT_TYPE_IMAGE_URL)
+                        .imageUrl(new CreateContentGenerationTaskRequest.ImageUrl(image));
+                if (Objects.nonNull(mappedRole)) {
+                    imageContent.role(mappedRole);
+                }
+                contents.add(imageContent.build());
+            }
+        }
         CreateContentGenerationTaskRequest.Builder builder = CreateContentGenerationTaskRequest.builder()
             .model(endpoint.modelName())
-            .content(List.of(text));
+            .content(contents);
         Long duration = parseSeconds(request.getSeconds());
         if (Objects.nonNull(duration)) {
             builder.duration(duration);
@@ -118,6 +142,20 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
         response.setId(result.getId());
         response.setStatus(SupportConstants.VIDEO_STATUS_QUEUED);
         return response;
+    }
+
+    /**
+     * {@link VideoImageRole} → 方舟 Content.role；为空不设 role。
+     */
+    private static @Nullable String mapImageRole(@Nullable VideoImageRole imageRole) {
+        if (Objects.isNull(imageRole)) {
+            return null;
+        }
+
+        return switch (imageRole) {
+            case FIRST_FRAME -> IMAGE_ROLE_FIRST_FRAME;
+            case REFERENCE -> IMAGE_ROLE_REFERENCE;
+        };
     }
 
     /**

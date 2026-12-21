@@ -9,6 +9,8 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+import java.util.List;
+
 /**
  * OpenAI 风格图片生成请求体。
  * <p>
@@ -56,4 +58,10 @@ public class ImageGenerationRequest {
     @JsonProperty("response_format")
     @Schema(description = "响应格式：url 或 b64_json，缺省 url")
     private String responseFormat;
+
+    /**
+     * 参考图：URL 或 data URL。
+     */
+    @Schema(description = "参考图：URL 或 data URL")
+    private List<String> images;
 }

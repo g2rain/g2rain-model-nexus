@@ -6,6 +6,7 @@ import com.g2rain.model.nexus.dto.ImageGenerationRequest;
 import com.g2rain.model.nexus.dto.ModelUsageRecordDto;
 import com.g2rain.model.nexus.dto.VideoGenerationRequest;
 import com.g2rain.model.nexus.dto.VideoTaskAddDto;
+import com.g2rain.model.nexus.enums.VideoImageRole;
 import com.g2rain.model.nexus.protocol.ModelClientRegistry;
 import com.g2rain.model.nexus.protocol.ModelEndpoint;
 import com.g2rain.model.nexus.service.ModelServiceProfileService;
@@ -99,6 +100,54 @@ class OpenAiCompatibleServiceImplMediaTest {
         assertEquals(11L, captor.getValue().getProfileId());
         assertEquals("provider-task-1", captor.getValue().getProviderTaskId());
         assertEquals(SupportConstants.VIDEO_STATUS_QUEUED, captor.getValue().getStatus());
+    }
+
+    @Test
+    @DisplayName("图片生成带参考图透传 images")
+    void generateImagePassesReferenceImages() {
+        ModelEndpoint endpoint = endpoint();
+        when(profileService.selectEndpoints(any())).thenReturn(List.of(endpoint));
+
+        ImageGenerationResponse.ImageData data = new ImageGenerationResponse.ImageData();
+        data.setUrl("https://example.com/a.png");
+        ImageGenerationResponse response = new ImageGenerationResponse();
+        response.setData(List.of(data));
+        when(registry.generateImage(any(), any())).thenReturn(response);
+
+        ImageGenerationRequest request = new ImageGenerationRequest();
+        request.setModel("seedream");
+        request.setPrompt("a cat");
+        request.setImages(List.of("data:image/png;base64,abc", "https://cdn.example/ref.png"));
+        service.generateImage(request);
+
+        ArgumentCaptor<ImageGenerationRequest> captor = ArgumentCaptor.forClass(ImageGenerationRequest.class);
+        verify(registry).generateImage(any(), captor.capture());
+        assertEquals(List.of("data:image/png;base64,abc", "https://cdn.example/ref.png"),
+            captor.getValue().getImages());
+    }
+
+    @Test
+    @DisplayName("视频提交带参考图透传 images 与 imageRole")
+    void submitVideoPassesReferenceImages() {
+        ModelEndpoint endpoint = endpoint();
+        when(profileService.selectEndpoints(any())).thenReturn(List.of(endpoint));
+
+        VideoGenerationResponse response = new VideoGenerationResponse();
+        response.setId("provider-task-ref");
+        response.setStatus(SupportConstants.VIDEO_STATUS_QUEUED);
+        when(registry.submitVideo(any(), any())).thenReturn(response);
+
+        VideoGenerationRequest request = new VideoGenerationRequest();
+        request.setModel("seedance");
+        request.setPrompt("a dog runs");
+        request.setImages(List.of("data:image/png;base64,abc"));
+        request.setImageRole(VideoImageRole.FIRST_FRAME);
+        service.submitVideo(request);
+
+        ArgumentCaptor<VideoGenerationRequest> captor = ArgumentCaptor.forClass(VideoGenerationRequest.class);
+        verify(registry).submitVideo(any(), captor.capture());
+        assertEquals(List.of("data:image/png;base64,abc"), captor.getValue().getImages());
+        assertEquals(VideoImageRole.FIRST_FRAME, captor.getValue().getImageRole());
     }
 
     @Test

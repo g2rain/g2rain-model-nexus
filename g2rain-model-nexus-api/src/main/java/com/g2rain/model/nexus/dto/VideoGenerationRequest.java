@@ -2,11 +2,14 @@ package com.g2rain.model.nexus.dto;
 
 
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.g2rain.model.nexus.enums.VideoImageRole;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+
+import java.util.List;
 
 /**
  * OpenAI 风格视频生成提交请求体。
@@ -48,4 +51,16 @@ public class VideoGenerationRequest {
      */
     @Schema(description = "输出尺寸或比例")
     private String size;
+
+    /**
+     * 参考图：URL 或 data URL。
+     */
+    @Schema(description = "参考图：URL 或 data URL")
+    private List<String> images;
+
+    /**
+     * 参考图用法：首帧或参考图。
+     */
+    @Schema(description = "参考图用法：首帧或参考图")
+    private VideoImageRole imageRole;
 }
