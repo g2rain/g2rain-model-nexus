@@ -48,6 +48,11 @@ public class UpstreamException extends BusinessException {
     private static final Set<String> CONTEXT_CODES = Set.of("context_length_exceeded");
 
     /**
+     * 内容安全拦截的厂商码后缀：千帆 {@code video_generation_prompt_unsafe} 等，随 403 返回，但与密钥无关。
+     */
+    private static final String UNSAFE_CODE_SUFFIX = "_unsafe";
+
+    /**
      * 原文最大长度。
      */
     private static final int MESSAGE_MAX = 500;
@@ -156,6 +161,9 @@ public class UpstreamException extends BusinessException {
         }
         if (Objects.nonNull(upstreamCode) && CONTEXT_CODES.contains(upstreamCode)) {
             return NexusErrorCode.UPSTREAM_CONTEXT_OVERFLOW;
+        }
+        if (Objects.nonNull(upstreamCode) && upstreamCode.endsWith(UNSAFE_CODE_SUFFIX)) {
+            return NexusErrorCode.UPSTREAM_REJECTED;
         }
         return switch (OpenAiErrorBody.kindOf(status, null)) {
             case QUOTA_EXCEEDED -> NexusErrorCode.UPSTREAM_QUOTA;

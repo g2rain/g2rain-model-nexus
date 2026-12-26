@@ -28,6 +28,7 @@ class UpstreamExceptionTest {
         assertKind(500, "billing_error", NexusErrorCode.UPSTREAM_QUOTA);
         assertKind(401, null, NexusErrorCode.UPSTREAM_AUTH);
         assertKind(403, null, NexusErrorCode.UPSTREAM_AUTH);
+        assertKind(403, "video_generation_prompt_unsafe", NexusErrorCode.UPSTREAM_REJECTED);
         assertKind(404, null, NexusErrorCode.UPSTREAM_NOT_FOUND);
         assertKind(410, null, NexusErrorCode.UPSTREAM_NOT_FOUND);
         assertKind(429, null, NexusErrorCode.UPSTREAM_RATE_LIMITED);

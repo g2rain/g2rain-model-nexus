@@ -115,6 +115,56 @@ public final class ModelProtocolSupport {
     }
 
     /**
+     * 解析 OpenAI {@code seconds}。
+     *
+     * @param seconds 时长（秒）字符串；可空
+     * @return 秒数；空白或非整数为 null
+     */
+    public static @Nullable Long parseSeconds(@Nullable String seconds) {
+        if (Strings.isBlank(seconds)) {
+            return null;
+        }
+        try {
+            return Long.parseLong(seconds.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /**
+     * 将 OpenAI {@code size}（如 {@code 1280x720} / {@code 16:9}）转为厂商的宽高比 {@code ratio}。
+     *
+     * @param size 尺寸或比例；可空
+     * @return 宽高比；无法识别为 null
+     */
+    public static @Nullable String resolveVideoRatio(@Nullable String size) {
+        if (Strings.isBlank(size)) {
+            return null;
+        }
+        String trimmed = size.trim();
+        if (trimmed.contains(":")) {
+            return trimmed;
+        }
+        int x = trimmed.toLowerCase().indexOf('x');
+        if (x <= 0 || x >= trimmed.length() - 1) {
+            return null;
+        }
+        try {
+            int width = Integer.parseInt(trimmed.substring(0, x));
+            int height = Integer.parseInt(trimmed.substring(x + 1));
+            if (width <= 0 || height <= 0) {
+                return null;
+            }
+            if (width == height) {
+                return "1:1";
+            }
+            return width > height ? "16:9" : "9:16";
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    /**
      * 创建带 Bearer 鉴权的同步 {@link RestClient}（供无官方 SDK 的协议能力使用，如 Rerank）。
      *
      * @param baseUrl 已规范化的服务根地址

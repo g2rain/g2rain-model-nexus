@@ -26,7 +26,10 @@ public enum ModelProtocol {
     GEMINI,
 
     @Schema(description = "火山方舟协议")
-    ARK;
+    ARK,
+
+    @Schema(description = "百度千帆协议")
+    QIANFAN;
 
     /**
      * 按枚举名解析协议（忽略大小写）；空白或无法识别返回 null。
