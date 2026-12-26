@@ -55,9 +55,16 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
      */
     private static final String PATH_ERNIE_IMAGE_GENERATIONS = "/v2/ernie-image/images/generations";
 
+    /**
+     * 蒸汽机 Air-Image 使用独立路径。
+     */
+    private static final String PATH_MUSESTEAMER_IMAGE_GENERATIONS = "/v2/musesteamer/images/generations";
+
     private static final String PATH_IMAGE_EDITS = "/v2/images/edits";
 
     private static final String MODEL_PREFIX_ERNIE_IMAGE = "ernie-image";
+
+    private static final String MODEL_PREFIX_MUSESTEAMER = "musesteamer-";
 
     private static final String MODEL_ERNIE_IRAG_EDIT = "ernie-irag-edit";
 
@@ -146,6 +153,8 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
             path = PATH_IMAGE_EDITS;
         } else if (model.startsWith(MODEL_PREFIX_ERNIE_IMAGE)) {
             path = PATH_ERNIE_IMAGE_GENERATIONS;
+        } else if (model.startsWith(MODEL_PREFIX_MUSESTEAMER)) {
+            path = PATH_MUSESTEAMER_IMAGE_GENERATIONS;
         }
         // 响应与 OpenAI 图片接口同构，直接解码
         ImageGenerationResponse response = decode(endpoint, post(client, path, body), ImageGenerationResponse.class);
@@ -161,6 +170,11 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
     @Override
     public VideoGenerationResponse submit(RestClient client, ModelEndpoint endpoint, VideoGenerationRequest request) {
         QianfanVideoRoute route = requireRoute(endpoint);
+        // 缺图时上游只返回笼统的参数错误，这里提前说明原因
+        if (route.imageRequired() && Collections.isEmpty(request.getImages())) {
+            throw new BusinessException(NexusErrorCode.PARAM_INVALID,
+                "images（模型 " + endpoint.modelName() + " 不支持纯文字生成视频，至少需要 1 张参考图）");
+        }
         QianfanVideoWireResponse wire = decode(endpoint,
             post(client, route.submitPath(), videoBody(route, endpoint, request)), QianfanVideoWireResponse.class);
         requireSuccess(endpoint, wire);
@@ -207,6 +221,9 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
         response.setStatus(mapVideoStatus(wire.status()));
         if (Objects.nonNull(wire.content())) {
             response.setUrl(wire.content().videoUrl());
+        }
+        if (Objects.nonNull(wire.error())) {
+            response.setError(Strings.blankToNull(wire.error().path("message").asString("")));
         }
         return response;
     }

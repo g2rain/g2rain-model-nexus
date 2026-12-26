@@ -4,6 +4,7 @@ package com.g2rain.model.nexus.protocol.qianfan;
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import org.jspecify.annotations.Nullable;
+import tools.jackson.databind.JsonNode;
 
 /**
  * 千帆视频接口响应报文，兼容两种形态：
@@ -19,7 +20,7 @@ import org.jspecify.annotations.Nullable;
 record QianfanVideoWireResponse(@Nullable String code, @Nullable String message,
                                 @JsonProperty("task_id") @Nullable String taskId,
                                 @Nullable String status, @Nullable Content content,
-                                @Nullable Data data, @Nullable Task task) {
+                                @Nullable JsonNode error, @Nullable Data data, @Nullable Task task) {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record Data(@JsonProperty("task_id") @Nullable String taskId) {

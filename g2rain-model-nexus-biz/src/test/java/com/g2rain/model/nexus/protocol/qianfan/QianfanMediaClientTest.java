@@ -89,6 +89,18 @@ class QianfanMediaClientTest {
     }
 
     @Test
+    @DisplayName("蒸汽机 Air-Image 走独立路径")
+    void airImage() {
+        reply = "{\"data\":[{\"url\":\"https://example.com/a.png\"}]}";
+
+        ImageGenerationResponse response = generate(endpoint("musesteamer-air-image", null), imageRequest());
+
+        assertEquals("POST /v2/musesteamer/images/generations", requestLine);
+        assertEquals("musesteamer-air-image", body().get("model"));
+        assertEquals("https://example.com/a.png", response.getData().getFirst().getUrl());
+    }
+
+    @Test
     @DisplayName("通用文生图：附加参数只补缺失字段")
     void genericImageMergesExtraBody() {
         ImageGenerationRequest request = imageRequest();
@@ -235,6 +247,47 @@ class QianfanMediaClientTest {
         reply = "{\"task_id\":\"t-1\",\"status\":\"processing\"}";
         assertEquals(SupportConstants.VIDEO_STATUS_IN_PROGRESS, query("ernie-wizshot-me-2.0").getStatus());
         assertEquals("GET /v2/mm/ernie/tasks?task_id=t-1", requestLine);
+    }
+
+    @Test
+    @DisplayName("ERNIE-Wizshot-R1：图片不带角色，结果与错误在顶层")
+    void wizshotR1() {
+        reply = "{\"id\":\"as-1\",\"task_id\":\"t-1\"}";
+        VideoGenerationRequest request = videoRequest();
+        request.setSeconds("10");
+        request.setSize("16:9");
+        request.setImages(List.of("data:image/png;base64,AA"));
+        request.setImageRole(VideoImageRole.REFERENCE);
+
+        assertEquals("t-1", submit(endpoint("ernie-wizshot-r1", null), request).getId());
+        assertEquals("POST /v2/mm/ernie", requestLine);
+        assertEquals(10, ((Number) body().get("duration")).intValue());
+        assertEquals("16:9", body().get("ratio"));
+        assertFalse(((Map<?, ?>) ((List<?>) body().get("content")).get(1)).containsKey("role"));
+
+        reply = "{\"task_id\":\"t-1\",\"status\":\"succeeded\",\"error\":null,"
+            + "\"content\":{\"video_url\":\"https://example.com/v.mp4\"},\"usage\":{\"duration\":5.0}}";
+        VideoGenerationResponse completed = query("ernie-wizshot-r1");
+        assertEquals("GET /v2/mm/ernie/tasks?task_id=t-1", requestLine);
+        assertEquals(SupportConstants.VIDEO_STATUS_COMPLETED, completed.getStatus());
+        assertEquals("https://example.com/v.mp4", completed.getUrl());
+        assertNull(completed.getError());
+
+        reply = "{\"task_id\":\"t-1\",\"status\":\"failed\",\"content\":null,"
+            + "\"error\":{\"code\":\"video_generation_output_unsafe\",\"message\":\"blocked\"}}";
+        VideoGenerationResponse failed = query("ernie-wizshot-r1");
+        assertEquals(SupportConstants.VIDEO_STATUS_FAILED, failed.getStatus());
+        assertEquals("blocked", failed.getError());
+    }
+
+    @Test
+    @DisplayName("必须带图的视频模型缺图时报 PARAM_INVALID，不调用上游")
+    void videoRequiresImage() {
+        BusinessException ex = assertThrows(BusinessException.class,
+            () -> submit(endpoint("ernie-wizshot-r1", null), videoRequest()));
+
+        assertEquals(NexusErrorCode.PARAM_INVALID.code(), ex.getErrorCode());
+        assertNull(requestLine);
     }
 
     @Test
