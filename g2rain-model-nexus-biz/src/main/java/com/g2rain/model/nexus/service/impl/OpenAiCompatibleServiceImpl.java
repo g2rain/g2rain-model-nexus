@@ -46,6 +46,7 @@ import com.g2rain.model.nexus.vo.ChatCompletionResponse;
 import com.g2rain.model.nexus.vo.EmbeddingsResponse;
 import com.g2rain.model.nexus.vo.ImageGenerationResponse;
 import com.g2rain.model.nexus.vo.RerankResponse;
+import com.g2rain.model.nexus.vo.TranscriptionResponse;
 import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import com.g2rain.model.nexus.vo.VideoTaskVo;
 import org.springframework.ai.chat.metadata.DefaultUsage;
@@ -70,9 +71,11 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
+import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -421,6 +424,36 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
     }
 
     /**
+     * 执行语音识别：解析 ACTIVE 的 ASR 明细 → 按协议识别。
+     * <p>
+     * 识别按时长计费、厂商不返回 token，暂不写用量记录；录音与识别文本不落日志。
+     * </p>
+     *
+     * @param file  音频文件
+     * @param model 模型标识；为空时用默认配置
+     * @return 识别响应
+     */
+    @Override
+    public TranscriptionResponse transcribe(MultipartFile file, @Nullable String model) {
+        Asserts.isTrue(Objects.nonNull(file) && !file.isEmpty(), NexusErrorCode.PARAM_INVALID, "file");
+        ModelEndpoint endpoint = requireActiveEndpoint(ModelType.ASR, model);
+        byte[] audio;
+        try {
+            audio = file.getBytes();
+        } catch (IOException ex) {
+            throw new BusinessException(NexusErrorCode.PARAM_INVALID, ex, "file");
+        }
+        try {
+            return modelClientRegistry.transcribe(endpoint, audio);
+        } catch (BusinessException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            log.error("语音识别失败, model={}", endpoint.modelName(), ex);
+            throw remoteFailure(endpoint, ex);
+        }
+    }
+
+    /**
      * 按配置主键取接入端点（用于视频任务查询回填模型配置）。
      */
     private ModelEndpoint requireEndpointByProfileId(Long profileId) {
@@ -496,11 +529,11 @@ public class OpenAiCompatibleServiceImpl implements OpenAiCompatibleService {
      * （优先默认），没有则 {@link NexusErrorCode#MODEL_CAPABILITY_MISSING}。
      * 未带能力头时：未指定模型名优先默认配置，否则取第一条。
      *
-     * @param modelType 模型类型（LLM / VECTOR / RERANK）
+     * @param modelType 模型类型
      * @param modelName 请求中的 model 标识（对应目录 model_name），为空时不限定
      * @return 匹配的接入端点（含 apiKey）
      */
-    private ModelEndpoint requireActiveEndpoint(ModelType modelType, String modelName) {
+    private ModelEndpoint requireActiveEndpoint(ModelType modelType, @Nullable String modelName) {
         List<ModelCapability> required = modelType == ModelType.LLM
             ? ModelCapability.parseRequire(currentRequireHeader())
             : List.of();

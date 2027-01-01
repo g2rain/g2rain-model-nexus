@@ -25,11 +25,14 @@ import com.g2rain.model.nexus.vo.ChatCompletionResponse;
 import com.g2rain.model.nexus.vo.EmbeddingsResponse;
 import com.g2rain.model.nexus.vo.ImageGenerationResponse;
 import com.g2rain.model.nexus.vo.RerankResponse;
+import com.g2rain.model.nexus.vo.TranscriptionResponse;
 import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import jakarta.annotation.Resource;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
 
 import java.util.Objects;
@@ -153,6 +156,14 @@ public class OpenAiCompatibleController implements OpenAiCompatibleApi {
     @Override
     public VideoGenerationResponse getVideo(String id) {
         return openAiCompatibleService.queryVideo(id);
+    }
+
+    /**
+     * 语音识别：按 {@code model} 路由到启用中的 ASR 接入配置并调用厂商。
+     */
+    @Override
+    public TranscriptionResponse transcriptions(MultipartFile file, @Nullable String model) {
+        return openAiCompatibleService.transcribe(file, model);
     }
 
     /**

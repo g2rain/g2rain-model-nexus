@@ -38,6 +38,8 @@ g2rain:
       stream-first-timeout: 60s
       # 流式块间隔超时（应用层 Flux.timeout）
       stream-idle-timeout: 30s
+      # 语音识别总超时
+      transcription-timeout: 60s
       cache:
         # 上游客户端缓存条数上限
         max-size: 200

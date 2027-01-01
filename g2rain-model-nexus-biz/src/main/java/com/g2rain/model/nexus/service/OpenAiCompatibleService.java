@@ -10,15 +10,18 @@ import com.g2rain.model.nexus.vo.ChatCompletionResponse;
 import com.g2rain.model.nexus.vo.EmbeddingsResponse;
 import com.g2rain.model.nexus.vo.ImageGenerationResponse;
 import com.g2rain.model.nexus.vo.RerankResponse;
+import com.g2rain.model.nexus.vo.TranscriptionResponse;
 import com.g2rain.model.nexus.vo.VideoGenerationResponse;
+import org.jspecify.annotations.Nullable;
 import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.web.multipart.MultipartFile;
 import reactor.core.publisher.Flux;
 
 /**
  * OpenAI 兼容模型调用服务。
  * <p>
  * 负责按 {@code model} 解析启用中的接入明细、按协议创建客户端、
- * 执行 Chat / Embedding / Rerank / 图片生成 / 视频生成，并转换为 OpenAI 风格响应。
+ * 执行 Chat / Embedding / Rerank / 图片生成 / 视频生成 / 语音识别，并转换为 OpenAI 风格响应。
  *
  * @author alpha
  * @see com.g2rain.model.nexus.service.impl.OpenAiCompatibleServiceImpl
@@ -84,4 +87,13 @@ public interface OpenAiCompatibleService {
      * @return 最新状态响应
      */
     VideoGenerationResponse queryVideo(String taskId);
+
+    /**
+     * 执行语音识别。
+     *
+     * @param file  音频文件
+     * @param model 模型标识；为空时用默认配置
+     * @return 识别响应
+     */
+    TranscriptionResponse transcribe(MultipartFile file, @Nullable String model);
 }

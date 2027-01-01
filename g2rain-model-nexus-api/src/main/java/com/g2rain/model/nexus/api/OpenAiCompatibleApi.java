@@ -10,6 +10,7 @@ import com.g2rain.model.nexus.vo.ChatCompletionResponse;
 import com.g2rain.model.nexus.vo.EmbeddingsResponse;
 import com.g2rain.model.nexus.vo.ImageGenerationResponse;
 import com.g2rain.model.nexus.vo.RerankResponse;
+import com.g2rain.model.nexus.vo.TranscriptionResponse;
 import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -17,10 +18,14 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.jspecify.annotations.Nullable;
 import org.springframework.http.MediaType;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.service.annotation.GetExchange;
 import org.springframework.web.service.annotation.PostExchange;
 
@@ -35,6 +40,7 @@ import org.springframework.web.service.annotation.PostExchange;
  *   <li>{@code POST /images/generations}：图片生成</li>
  *   <li>{@code POST /videos}：视频生成提交</li>
  *   <li>{@code GET /videos/{id}}：视频生成查询</li>
+ *   <li>{@code POST /audio/transcriptions}：语音识别</li>
  * </ul>
  * 具体路径前缀（如 {@code /v1}）由实现侧 Controller 声明；
  * 本接口只约定方法映射与入参/出参类型。
@@ -113,4 +119,16 @@ public interface OpenAiCompatibleApi {
     @GetExchange("/videos/{id}")
     @Operation(summary = "Get Video", description = "按厂商任务 ID 查询视频生成状态")
     VideoGenerationResponse getVideo(@PathVariable("id") String id);
+
+    /**
+     * 语音识别：按 {@code model} 路由到启用中的 ASR 接入配置，整段音频同步返回文本。
+     *
+     * @param file  音频文件
+     * @param model 模型标识；为空时用默认配置
+     * @return OpenAI 风格语音识别响应
+     */
+    @PostExchange(value = "/audio/transcriptions", contentType = MediaType.MULTIPART_FORM_DATA_VALUE)
+    @Operation(summary = "Audio Transcriptions", description = "根据 model 路由厂商语音识别模型")
+    TranscriptionResponse transcriptions(@RequestPart("file") MultipartFile file,
+                                         @Nullable @RequestParam(value = "model", required = false) String model);
 }

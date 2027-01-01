@@ -9,6 +9,7 @@ import com.g2rain.model.nexus.enums.ModelProtocol;
 import com.g2rain.model.nexus.enums.ModelType;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
 import com.g2rain.model.nexus.vo.ImageGenerationResponse;
+import com.g2rain.model.nexus.vo.TranscriptionResponse;
 import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
@@ -28,11 +29,11 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 
 /**
- * {@link ModelClient} / {@link ImageGenerator} / {@link VideoGenerator} 注册与路由中心，并缓存上游客户端。
+ * {@link ModelClient} / {@link ImageGenerator} / {@link VideoGenerator} / {@link AudioTranscriber} 注册与路由中心，并缓存上游客户端。
  * <p>
  * Spring 启动时注入容器中全部实现，按协议建立 {@code Map}；业务侧通过
  * {@link #chatModel} / {@link #embeddingModel} / {@link #rerankModel} /
- * {@link #generateImage} / {@link #submitVideo} / {@link #queryVideo} 取缓存实例并调用。
+ * {@link #generateImage} / {@link #submitVideo} / {@link #queryVideo} / {@link #transcribe} 取缓存实例并调用。
  * <p>
  * 若同一协议存在多个实现，后者覆盖前者（{@code (a, b) -> b}）。
  *
@@ -60,6 +61,11 @@ public class ModelClientRegistry {
     private final Map<ModelProtocol, VideoGenerator<?>> videoGeneratorsByProtocol;
 
     /**
+     * 协议 -> 语音识别器。
+     */
+    private final Map<ModelProtocol, AudioTranscriber<?>> audioTranscribersByProtocol;
+
+    /**
      * 上游超时配置：非流式用 {@code callTimeout}，流式用 {@link Duration#ZERO}。
      */
     private final UpstreamProperties upstreamProperties;
@@ -75,11 +81,13 @@ public class ModelClientRegistry {
      * @param clients            Spring 注入的全部协议客户端实现
      * @param imageGenerators    Spring 注入的全部图片生成器
      * @param videoGenerators    Spring 注入的全部视频生成器
+     * @param audioTranscribers  Spring 注入的全部语音识别器
      * @param upstreamProperties 上游超时与缓存配置
      */
     public ModelClientRegistry(List<ModelClient> clients,
                                List<ImageGenerator<?>> imageGenerators,
                                List<VideoGenerator<?>> videoGenerators,
+                               List<AudioTranscriber<?>> audioTranscribers,
                                UpstreamProperties upstreamProperties) {
         this.clientsByProtocol = clients.stream().collect(Collectors.toMap(
             ModelClient::protocol, Function.identity(), (_, b) -> b)
@@ -94,6 +102,11 @@ public class ModelClientRegistry {
             videoByProtocol.put(generator.protocol(), generator);
         }
         this.videoGeneratorsByProtocol = videoByProtocol;
+        Map<ModelProtocol, AudioTranscriber<?>> audioByProtocol = new HashMap<>();
+        for (AudioTranscriber<?> transcriber : audioTranscribers) {
+            audioByProtocol.put(transcriber.protocol(), transcriber);
+        }
+        this.audioTranscribersByProtocol = audioByProtocol;
         this.upstreamProperties = upstreamProperties;
         UpstreamProperties.Cache cacheCfg = upstreamProperties.getCache();
         this.cache = Caffeine.newBuilder()
@@ -183,6 +196,17 @@ public class ModelClientRegistry {
     }
 
     /**
+     * 按端点协议识别一段音频。
+     *
+     * @param endpoint 接入端点
+     * @param audio    音频文件内容
+     * @return 识别响应
+     */
+    public TranscriptionResponse transcribe(ModelEndpoint endpoint, byte[] audio) {
+        return transcribe(requireAudioTranscriber(endpoint.protocol()), endpoint, audio);
+    }
+
+    /**
      * 用具体客户端类型 {@code C} 生成图片，避免原始类型。
      */
     private <C> ImageGenerationResponse generateImage(ImageGenerator<C> generator,
@@ -216,6 +240,17 @@ public class ModelClientRegistry {
         CacheKey key = new CacheKey(endpoint.catalogId(), endpoint.version(), ModelType.VIDEO, false);
         C client = cached(key, () -> generator.createClient(endpoint, timeout));
         return generator.query(client, endpoint, taskId);
+    }
+
+    /**
+     * 用具体客户端类型 {@code C} 识别音频，避免原始类型。用户在等结果，超时单独配置。
+     */
+    private <C> TranscriptionResponse transcribe(AudioTranscriber<C> transcriber,
+                                                 ModelEndpoint endpoint, byte[] audio) {
+        Duration timeout = upstreamProperties.getTranscriptionTimeout();
+        CacheKey key = new CacheKey(endpoint.catalogId(), endpoint.version(), ModelType.ASR, false);
+        C client = cached(key, () -> transcriber.createClient(endpoint, timeout));
+        return transcriber.transcribe(client, endpoint, audio);
     }
 
     /**
@@ -268,6 +303,17 @@ public class ModelClientRegistry {
         VideoGenerator<?> generator = videoGeneratorsByProtocol.get(modelProtocol);
         Asserts.notNull(generator, NexusErrorCode.VIDEO_UNSUPPORTED, protocol);
         return generator;
+    }
+
+    /**
+     * 按协议取语音识别器；未注册时抛 {@link NexusErrorCode#ASR_UNSUPPORTED}。
+     */
+    private AudioTranscriber<?> requireAudioTranscriber(String protocol) {
+        ModelProtocol modelProtocol = ModelProtocol.nameOf(protocol);
+        Asserts.notNull(modelProtocol, NexusErrorCode.ASR_UNSUPPORTED, protocol);
+        AudioTranscriber<?> transcriber = audioTranscribersByProtocol.get(modelProtocol);
+        Asserts.notNull(transcriber, NexusErrorCode.ASR_UNSUPPORTED, protocol);
+        return transcriber;
     }
 
     /**

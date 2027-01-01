@@ -41,16 +41,33 @@ import java.util.Objects;
 @Component
 public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerator<ArkService> {
 
+    /**
+     * 视频任务内容块类型：文本提示词。
+     */
     private static final String CONTENT_TYPE_TEXT = "text";
 
+    /**
+     * 视频任务内容块类型：参考图。
+     */
     private static final String CONTENT_TYPE_IMAGE_URL = "image_url";
 
+    /**
+     * 参考图用途：作为视频首帧。
+     */
     private static final String IMAGE_ROLE_FIRST_FRAME = "first_frame";
 
+    /**
+     * 参考图用途：只作内容参考。
+     */
     private static final String IMAGE_ROLE_REFERENCE = "reference_image";
 
     /**
-     * {@inheritDoc}
+     * 返回本实现所对接的协议枚举。
+     * <p>
+     * 固定为 {@link ModelProtocol#ARK}，须与存库 {@code protocol} 一致，供注册表按协议路由。
+     * </p>
+     *
+     * @return {@link ModelProtocol#ARK}
      */
     @Override
     public ModelProtocol protocol() {
@@ -58,7 +75,11 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
     }
 
     /**
-     * {@inheritDoc}
+     * 创建方舟 SDK 客户端；{@code baseUrl} 为空时使用 SDK 缺省地址。
+     *
+     * @param endpoint 已启用的模型接入端点
+     * @param timeout  读写超时与整次调用超时
+     * @return 客户端句柄；{@code release} 关闭 SDK 线程池
      */
     @Override
     public ClientHandle<ArkService> createClient(ModelEndpoint endpoint, Duration timeout) {
@@ -75,7 +96,15 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
     }
 
     /**
-     * {@inheritDoc}
+     * 生成图片，有参考图时一并提交。
+     * <p>
+     * {@code n} 大于 1 时开启组图生成，{@code n} 为最多张数，实际张数由模型决定。
+     * </p>
+     *
+     * @param client   已创建的方舟客户端
+     * @param endpoint 接入端点
+     * @param request  图片生成请求
+     * @return 图片结果与用量
      */
     @Override
     public ImageGenerationResponse generate(ArkService client, ModelEndpoint endpoint, ImageGenerationRequest request) {
@@ -103,7 +132,12 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
     }
 
     /**
-     * {@inheritDoc}
+     * 提交视频生成任务：提示词在前，参考图依次追加在后。
+     *
+     * @param client   已创建的方舟客户端
+     * @param endpoint 接入端点
+     * @param request  视频生成请求；时长、比例无法识别时不下发，由上游取缺省
+     * @return 含方舟任务 ID 的响应，状态固定为排队中
      */
     @Override
     public VideoGenerationResponse submit(ArkService client, ModelEndpoint endpoint, VideoGenerationRequest request) {
@@ -145,7 +179,10 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
     }
 
     /**
-     * {@link VideoImageRole} → 方舟 Content.role；为空不设 role。
+     * {@link VideoImageRole} → 方舟 {@code Content.role}。
+     *
+     * @param imageRole 参考图用途；可空
+     * @return 方舟 role；用途为空时返回 null，表示不设置
      */
     private static @Nullable String mapImageRole(@Nullable VideoImageRole imageRole) {
         if (Objects.isNull(imageRole)) {
@@ -159,7 +196,12 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
     }
 
     /**
-     * {@inheritDoc}
+     * 查询视频生成任务。
+     *
+     * @param client   已创建的方舟客户端
+     * @param endpoint 接入端点
+     * @param taskId   方舟任务 ID
+     * @return 最新状态；完成时含下载地址与用量，失败时含错误信息
      */
     @Override
     public VideoGenerationResponse query(ArkService client, ModelEndpoint endpoint, String taskId) {
@@ -171,6 +213,9 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
 
     /**
      * 将方舟图片响应映射为 OpenAI 风格响应。
+     *
+     * @param upstream 方舟响应
+     * @return 图片列表（没有时为空列表）；上游返回用量时一并带上，输入 token 记 0
      */
     static ImageGenerationResponse toImageResponse(ImagesResponse upstream) {
         ImageGenerationResponse response = new ImageGenerationResponse();
@@ -201,6 +246,9 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
 
     /**
      * 将方舟视频任务响应映射为 OpenAI 风格响应（含状态映射）。
+     *
+     * @param upstream 方舟任务详情
+     * @return 任务状态、下载地址、错误信息与用量；上游没有的字段为空
      */
     static VideoGenerationResponse toVideoResponse(GetContentGenerationTaskResponse upstream) {
         VideoGenerationResponse response = new VideoGenerationResponse();
@@ -229,6 +277,9 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
 
     /**
      * 方舟任务状态 → OpenAI Videos 状态。
+     *
+     * @param arkStatus 方舟任务状态；空白视为排队中
+     * @return OpenAI Videos 状态；取消与未知状态视为失败
      */
     static String mapVideoStatus(@Nullable String arkStatus) {
         if (Strings.isBlank(arkStatus)) {
@@ -246,6 +297,12 @@ public class ArkMediaClient implements ImageGenerator<ArkService>, VideoGenerato
         return SupportConstants.VIDEO_STATUS_FAILED;
     }
 
+    /**
+     * OpenAI {@code response_format} → 方舟图片返回格式。
+     *
+     * @param responseFormat 请求值；空白按 {@code url}
+     * @return 方舟格式；无法识别的取值原样下发，由上游校验
+     */
     private static String resolveImageResponseFormat(@Nullable String responseFormat) {
         if (Strings.isBlank(responseFormat)
             || SupportConstants.IMAGE_RESPONSE_FORMAT_URL.equalsIgnoreCase(responseFormat.trim())) {

@@ -31,6 +31,11 @@ public class UpstreamProperties {
     private Duration streamIdleTimeout = Duration.ofSeconds(30);
 
     /**
+     * 语音识别总超时；用户在输入框前等结果，比普通调用短。
+     */
+    private Duration transcriptionTimeout = Duration.ofSeconds(60);
+
+    /**
      * 上游客户端缓存。
      */
     private final Cache cache = new Cache();

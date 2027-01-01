@@ -90,7 +90,12 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
     private static final String V4_DEFAULT_RATIO = "16:9";
 
     /**
-     * {@inheritDoc}
+     * 返回本实现所对接的协议枚举。
+     * <p>
+     * 固定为 {@link ModelProtocol#QIANFAN}，须与存库 {@code protocol} 一致，供注册表按协议路由。
+     * </p>
+     *
+     * @return {@link ModelProtocol#QIANFAN}
      */
     @Override
     public ModelProtocol protocol() {
@@ -98,7 +103,11 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
     }
 
     /**
-     * {@inheritDoc}
+     * 创建千帆推理服务的 HTTP 客户端，以 Bearer 方式携带 API Key。
+     *
+     * @param endpoint 已启用的模型接入端点；{@code baseUrl} 末尾带不带 {@code /v2} 均可
+     * @param timeout  连接与读取超时
+     * @return 客户端句柄；无需释放资源，{@code release} 为空操作
      */
     @Override
     public ClientHandle<RestClient> createClient(ModelEndpoint endpoint, Duration timeout) {
@@ -112,10 +121,16 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
     }
 
     /**
-     * {@inheritDoc}
+     * 按模型名选择文生图或图片编辑接口并生成图片。
      * <p>
      * 千帆只返回图片地址，不支持 {@code b64_json}，{@code response_format} 不下发。
      * </p>
+     *
+     * @param client   已创建的 HTTP 客户端
+     * @param endpoint 接入端点
+     * @param request  图片生成请求
+     * @return 图片生成响应；没有结果时 {@code data} 为空列表
+     * @throws BusinessException 非编辑模型带了参考图，或响应体不合规
      */
     @Override
     public ImageGenerationResponse generate(RestClient client, ModelEndpoint endpoint, ImageGenerationRequest request) {
@@ -165,7 +180,13 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
     }
 
     /**
-     * {@inheritDoc}
+     * 按模型对应的接口提交视频生成任务。
+     *
+     * @param client   已创建的 HTTP 客户端
+     * @param endpoint 接入端点
+     * @param request  视频生成请求
+     * @return 含千帆任务 ID 的响应，状态固定为排队中
+     * @throws BusinessException 模型不支持视频生成、缺少必需的参考图，或上游拒绝
      */
     @Override
     public VideoGenerationResponse submit(RestClient client, ModelEndpoint endpoint, VideoGenerationRequest request) {
@@ -190,7 +211,13 @@ public class QianfanMediaClient implements ImageGenerator<RestClient>, VideoGene
     }
 
     /**
-     * {@inheritDoc}
+     * 查询视频生成任务。
+     *
+     * @param client   已创建的 HTTP 客户端
+     * @param endpoint 接入端点
+     * @param taskId   千帆任务 ID
+     * @return 最新状态；完成时含下载地址，失败时含错误信息
+     * @throws BusinessException 模型不支持视频生成、上游拒绝，或响应体不合规
      */
     @Override
     public VideoGenerationResponse query(RestClient client, ModelEndpoint endpoint, String taskId) {

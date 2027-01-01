@@ -64,6 +64,9 @@ public enum NexusErrorCode implements ErrorCode {
     @Schema(description = "协议不支持视频生成")
     VIDEO_UNSUPPORTED("model_nexus.40016", ErrorKind.FAILED_PRECONDITION, "协议 [{0:protocol}] 不支持视频生成"),
 
+    @Schema(description = "协议不支持语音识别")
+    ASR_UNSUPPORTED("model_nexus.40017", ErrorKind.FAILED_PRECONDITION, "协议 [{0:protocol}] 不支持语音识别"),
+
     @Schema(description = "模型服务认证失败")
     UPSTREAM_AUTH("model_nexus.40101", ErrorKind.UNAUTHENTICATED, "模型服务 {0:provider} 认证失败，请检查模型配置中的访问密钥：{1:message}"),
 

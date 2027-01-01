@@ -1,8 +1,10 @@
 package com.g2rain.model.nexus.service.impl;
 
+import com.g2rain.common.exception.BusinessException;
 import com.g2rain.model.nexus.dao.VideoTaskDao;
 import com.g2rain.model.nexus.dao.po.VideoTaskPo;
 import com.g2rain.model.nexus.dto.ImageGenerationRequest;
+import com.g2rain.model.nexus.dto.ModelServiceProfileSelectDto;
 import com.g2rain.model.nexus.dto.ModelUsageRecordDto;
 import com.g2rain.model.nexus.dto.VideoGenerationRequest;
 import com.g2rain.model.nexus.dto.VideoTaskAddDto;
@@ -14,17 +16,20 @@ import com.g2rain.model.nexus.service.ModelUsageRecordService;
 import com.g2rain.model.nexus.service.VideoTaskService;
 import com.g2rain.model.nexus.support.SupportConstants;
 import com.g2rain.model.nexus.vo.ImageGenerationResponse;
+import com.g2rain.model.nexus.vo.TranscriptionResponse;
 import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import com.g2rain.model.nexus.vo.VideoTaskVo;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -77,6 +82,34 @@ class OpenAiCompatibleServiceImplMediaTest {
         verify(usageRecordService).save(captor.capture());
         assertEquals(2, captor.getValue().getImageCount());
         assertEquals(8, captor.getValue().getTotalTokens());
+    }
+
+    @Test
+    @DisplayName("语音识别按 ASR 类型取端点并透传音频，不记用量")
+    void transcribeRoutesByAsrType() {
+        ModelEndpoint endpoint = endpoint();
+        when(profileService.selectEndpoints(any())).thenReturn(List.of(endpoint));
+        TranscriptionResponse response = new TranscriptionResponse();
+        response.setText("你好");
+        byte[] audio = {1, 2, 3};
+        when(registry.transcribe(endpoint, audio)).thenReturn(response);
+
+        TranscriptionResponse actual = service.transcribe(
+            new MockMultipartFile("file", "voice.wav", "audio/wav", audio), null);
+
+        assertEquals("你好", actual.getText());
+        ArgumentCaptor<ModelServiceProfileSelectDto> captor = ArgumentCaptor.forClass(ModelServiceProfileSelectDto.class);
+        verify(profileService).selectEndpoints(captor.capture());
+        assertEquals("ASR", captor.getValue().getModelType());
+        verify(usageRecordService, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("空音频直接拒绝，不调用厂商")
+    void transcribeRejectsEmptyFile() {
+        MockMultipartFile empty = new MockMultipartFile("file", "voice.wav", "audio/wav", new byte[0]);
+        assertThrows(BusinessException.class, () -> service.transcribe(empty, null));
+        verify(registry, never()).transcribe(any(), any());
     }
 
     @Test

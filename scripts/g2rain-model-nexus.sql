@@ -15,7 +15,7 @@ DROP TABLE IF EXISTS `model_service_catalog`;
 CREATE TABLE `model_service_catalog` (
     `id` BIGINT NOT NULL COMMENT                                                                        '主键标识',
     `model_name` VARCHAR(128) NOT NULL COMMENT                                                          '模型调用标识',
-    `model_type` VARCHAR(32) NOT NULL COMMENT                                                           '模型类型[LLM,VECTOR,RERANK]',
+    `model_type` VARCHAR(32) NOT NULL COMMENT                                                           '模型类型[LLM,VECTOR,RERANK,IMAGE,VIDEO,ASR]',
     `resource_type` VARCHAR(32) NOT NULL COMMENT                                                        '资源类型[MARKET:模型广场资源,CUSTOM:自定义资源]',
     `provider` VARCHAR(64) NOT NULL COMMENT                                                             '模型供应商',
     `protocol` VARCHAR(64) NOT NULL COMMENT                                                             '模型协议类型',
@@ -47,7 +47,7 @@ CREATE TABLE `model_service_profile` (
     `id` BIGINT NOT NULL COMMENT                                                                        '主键标识',
     `organ_id` BIGINT NOT NULL COMMENT                                                                  '机构标识',
     `catalog_id` BIGINT NOT NULL COMMENT                                                                '模型服务目录标识',
-    `model_type` VARCHAR(32) NOT NULL COMMENT                                                           '模型类型[LLM,VECTOR,RERANK]，取自目录',
+    `model_type` VARCHAR(32) NOT NULL COMMENT                                                           '模型类型[LLM,VECTOR,RERANK,IMAGE,VIDEO,ASR]，取自目录',
     `display_name` VARCHAR(64) NOT NULL COMMENT                                                         '展示名称',
     `selectable` TINYINT NOT NULL DEFAULT 1 COMMENT                                                     '对话可选[0:否, 1:是]',
     `default_flag` TINYINT NOT NULL DEFAULT 0 COMMENT                                                   '默认标识[0:否, 1:是]，同机构同类型唯一',

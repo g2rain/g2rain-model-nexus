@@ -7,6 +7,7 @@ import com.g2rain.model.nexus.dto.VideoGenerationRequest;
 import com.g2rain.model.nexus.enums.ModelProtocol;
 import com.g2rain.model.nexus.enums.NexusErrorCode;
 import com.g2rain.model.nexus.vo.ImageGenerationResponse;
+import com.g2rain.model.nexus.vo.TranscriptionResponse;
 import com.g2rain.model.nexus.vo.VideoGenerationResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -28,6 +29,7 @@ class ModelClientRegistryMediaTest {
 
     private ImageGenerator<Object> imageGenerator;
     private VideoGenerator<Object> videoGenerator;
+    private AudioTranscriber<Object> audioTranscriber;
     private ModelClientRegistry registry;
 
     @BeforeEach
@@ -35,6 +37,10 @@ class ModelClientRegistryMediaTest {
     void setUp() {
         imageGenerator = mock(ImageGenerator.class);
         videoGenerator = mock(VideoGenerator.class);
+        audioTranscriber = mock(AudioTranscriber.class);
+        when(audioTranscriber.protocol()).thenReturn(ModelProtocol.QIANFAN);
+        when(audioTranscriber.createClient(any(), any())).thenReturn(new ClientHandle<>(new Object(), () -> {
+        }));
         when(imageGenerator.protocol()).thenReturn(ModelProtocol.ARK);
         when(videoGenerator.protocol()).thenReturn(ModelProtocol.ARK);
         when(imageGenerator.createClient(any(), any())).thenReturn(new ClientHandle<>(new Object(), () -> {
@@ -47,7 +53,8 @@ class ModelClientRegistryMediaTest {
         properties.getCache().setExpireAfterAccess(Duration.ofMinutes(30));
         properties.setCallTimeout(Duration.ofSeconds(300));
 
-        registry = new ModelClientRegistry(List.of(), List.of(imageGenerator), List.of(videoGenerator), properties);
+        registry = new ModelClientRegistry(List.of(), List.of(imageGenerator), List.of(videoGenerator),
+            List.of(audioTranscriber), properties);
     }
 
     @Test
@@ -94,6 +101,28 @@ class ModelClientRegistryMediaTest {
 
         assertEquals(expected, actual);
         verify(videoGenerator).query(any(), eq(endpoint), eq("t-1"));
+    }
+
+    @Test
+    @DisplayName("QIANFAN 协议走语音识别器，并使用单独的超时")
+    void routesTranscriptionToQianfan() {
+        ModelEndpoint endpoint = endpoint("QIANFAN");
+        byte[] audio = {1, 2};
+        TranscriptionResponse expected = new TranscriptionResponse();
+        when(audioTranscriber.transcribe(any(), eq(endpoint), eq(audio))).thenReturn(expected);
+
+        assertEquals(expected, registry.transcribe(endpoint, audio));
+        verify(audioTranscriber).createClient(endpoint, Duration.ofSeconds(60));
+    }
+
+    @Test
+    @DisplayName("协议无语音识别器时报 ASR_UNSUPPORTED")
+    void transcriptionUnsupported() {
+        ModelEndpoint endpoint = endpoint("ARK");
+        BusinessException ex = assertThrows(BusinessException.class, () ->
+            registry.transcribe(endpoint, new byte[]{1})
+        );
+        assertEquals(NexusErrorCode.ASR_UNSUPPORTED.code(), ex.getErrorCode());
     }
 
     private static ModelEndpoint endpoint(String protocol) {

@@ -26,4 +26,16 @@
 | `VIDEO` | `ernie-wizshot-r1` | 参考图生视频，必须带参考图；5–15 秒，缺省 9:16 |
 | `VIDEO` | `ernie-wizshot-me-2.0` | 分镜图生视频，必须带参考图 |
 
+## 百度千帆语音识别（协议 `QIANFAN`，类型 `ASR`）
+
+接口为 `POST /v1/audio/transcriptions`（multipart：`file` 必填，`model` 可选，缺省用默认 ASR 配置），上游是千帆“音频文件转写极速版”，同步返回文本。
+
+- 服务地址填 `https://aip.baidubce.com`，与图片 / 视频的千帆推理服务地址不同，须单独建一条模型目录；模型名填 `qianfan-asr-v1`，不是控制台里 `am-` 开头的编号。
+- 音频须为 16 kHz，支持 PCM、WAV、MP3、M4A 等格式。
+- 缺省开启文本顺滑 `smooth_text=1`（标点、数字格式、口语过滤），可用附加参数 `{"smooth_text": 0}` 关闭，也可传 `filter_sensitive` 等可选参数。
+- 超时由 `g2rain.model-nexus.upstream.transcription-timeout` 控制，默认 `60s`。
+- 按时长计费、不返回 token，暂不写入用量记录；录音与识别文本不写日志。
+
+## 附加参数
+
 附加参数（`extraBody`）并入请求体，只补请求没有给出的字段，如 `{"resolution": "2K"}`、`{"watermark": true}`。千帆视频按时长计费、不返回 token，视频用量暂不写入用量记录。
